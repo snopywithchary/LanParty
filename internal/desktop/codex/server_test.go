@@ -1,0 +1,427 @@
+package codex
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// The Go test binary doubles as an isolated stdio App Server. No real CLI,
+// user profile, model or group is needed. Each invocation records methods only.
+func TestMain(m *testing.M) {
+	if len(os.Args) == 3 && os.Args[1] == "app-server" && os.Args[2] == "--stdio" {
+		stub(os.Getenv("TP_CODEX_SCENARIO"))
+		return
+	}
+	os.Exit(m.Run())
+}
+
+func stub(scenario string) {
+	// Opt in to a slow but responsive child, keeping each handshake within
+	// the real initialize deadline. Normal test runs have no added delay.
+	if os.Getenv("TP_CODEX_TEST_SLOW_START") == "1" {
+		switch scenario {
+		case "idle":
+			time.Sleep(15500 * time.Millisecond)
+		case "foreign-prompt":
+			time.Sleep(10500 * time.Millisecond)
+		case "reconnect":
+			time.Sleep(7600 * time.Millisecond) // Both the initial and recovery process.
+		}
+	}
+	cwd, _ := os.Getwd()
+	if dir := os.Getenv("TP_CODEX_TEST_DIR"); dir != "" {
+		cwd = dir
+	}
+	trace, _ := os.OpenFile(filepath.Join(cwd, "methods"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	defer trace.Close()
+	defer fmt.Fprintln(trace, "exit")
+	in := bufio.NewScanner(os.Stdin)
+	out := json.NewEncoder(os.Stdout)
+	client := os.Getenv("TP_CODEX_RECOVER")
+	resumes, reads := 0, 0
+	var steer string
+	var approved bool
+	for in.Scan() {
+		var req struct {
+			ID     int
+			Result struct{ Decision string }
+			Method string
+			Params struct {
+				Model, ApprovalsReviewer, Effort, ExpectedTurnID string
+				SandboxPolicy                                    struct{ Type string }
+				ThreadID, ClientUserMessageID, Name, ItemsView   string
+				ExcludeTurns, IncludeTurns                       bool
+				Capabilities                                     struct{ ExperimentalAPI bool }
+			}
+		}
+		if json.Unmarshal(in.Bytes(), &req) != nil {
+			return
+		}
+		p := req.Params
+		fmt.Fprintln(trace, req.Method)
+		fail := func(code int, msg string) {
+			out.Encode(object{"id": req.ID, "error": object{"code": code, "message": msg}})
+		}
+		thread := Thread{ID: p.ThreadID, Name: "测试会话", CWD: cwd}
+		result := object{}
+		switch req.Method {
+		case "initialize":
+			if !p.Capabilities.ExperimentalAPI {
+				return
+			}
+			switch scenario {
+			case "wrong-id":
+				req.ID++
+			case "refuse":
+				out.Encode(object{"method": "item/commandExecution/requestApproval", "id": "tool", "params": object{}})
+				var reply struct {
+					ID    string
+					Error rpcError
+				}
+				if !in.Scan() || json.Unmarshal(in.Bytes(), &reply) != nil || reply.ID != "tool" || reply.Error.Code != -32601 {
+					return
+				}
+			}
+			out.Encode(object{"method": "turn/completed", "params": object{"text": "未经核对"}})
+			result["userAgent"] = "codex_cli_rs/0.180.0"
+		case "initialized":
+			if scenario == "drain" {
+				out.Encode(object{"method": "turn/completed", "params": object{"text": strings.Repeat("x", 1<<20)}})
+			}
+			continue
+		case "probe/slow":
+			time.Sleep(250 * time.Millisecond)
+		case "model/list":
+			result["data"] = []object{{"id": "sample", "model": "sample", "displayName": "测试", "supportedReasoningEfforts": []object{{"reasoningEffort": "high"}}}}
+		case "thread/read":
+			if p.IncludeTurns {
+				return
+			}
+			if scenario == "wrong-project" {
+				thread.CWD = filepath.Dir(cwd)
+			}
+			if scenario == "wrong-thread" {
+				thread.ID = "other"
+			}
+			result["thread"] = thread
+		case "thread/start":
+			if scenario == "stall-create" {
+				time.Sleep(time.Minute)
+				return
+			}
+			if scenario == "lost-start" {
+				return
+			}
+			if scenario != "same-id" {
+				thread.ID = "branch"
+			}
+			result["thread"] = thread
+		case "thread/name/set":
+			if p.ThreadID != "branch" || p.Name != "同频 · 助手" {
+				return
+			}
+			if scenario == "rename-error" {
+				fail(-32000, "private")
+				continue
+			}
+		case "thread/resume":
+			if !p.ExcludeTurns {
+				return
+			}
+			resumes++
+			if scenario == "locked" && resumes == 1 {
+				fail(-32600, "thread "+p.ThreadID+" already has an active writer")
+				continue
+			}
+			if scenario == "other-lock" {
+				fail(-32600, "thread private already has an active writer")
+				continue
+			}
+			state := "idle"
+			if scenario == "busy" || scenario == "no-queue" || scenario == "bad-queue" {
+				state = "active"
+			}
+			result["thread"] = object{"id": p.ThreadID, "cwd": cwd, "status": object{"type": state}}
+		case "thread/queue/list":
+			if scenario == "no-queue" {
+				fail(-32601, "private")
+				continue
+			}
+			result["data"] = []object{}
+		case "":
+			if scenario != "interactive" || req.ID != 752 || req.Result.Decision != "accept" {
+				return
+			}
+			approved = true
+			continue
+		case "turn/steer":
+			if !approved || p.ExpectedTurnID != "turn-a" {
+				return
+			}
+			steer = p.ClientUserMessageID
+			result["turnId"] = "turn-a"
+		case "thread/queue/add", "turn/start":
+			if scenario == "interactive" {
+				if p.Model != "sample" || p.ApprovalsReviewer != "user" || p.SandboxPolicy.Type != "readOnly" || p.Effort != "medium" {
+					return
+				}
+				if resumes == 1 {
+					out.Encode(object{"method": "item/commandExecution/requestApproval", "id": 752, "params": object{"threadId": p.ThreadID, "turnId": "turn-a", "command": "go test", "availableDecisions": []string{"accept", "decline"}}})
+					out.Encode(object{"method": "item/agentMessage/delta", "params": object{"threadId": p.ThreadID, "turnId": "turn-a", "delta": "审批期间仍可读取"}})
+				}
+			}
+			if scenario == "foreign-prompt" {
+				out.Encode(object{"method": "item/commandExecution/requestApproval", "id": 900, "params": object{"threadId": p.ThreadID, "turnId": "other", "command": "private-command"}})
+			}
+			client = p.ClientUserMessageID
+			if scenario == "reconnect" {
+				os.WriteFile(filepath.Join(cwd, "saved-client"), []byte(client), 0600)
+				return
+			}
+			if scenario == "quota" {
+				fail(-32001, "usage limit reached: private")
+				continue
+			}
+			if len(client) != 36 || scenario == "lost-ack" {
+				return
+			}
+			if req.Method == "turn/start" {
+				result["turn"] = object{"id": "turn-a", "status": "inProgress"}
+			} else {
+				if scenario == "bad-queue" {
+					client = "other"
+				}
+				result["queuedSubmission"] = object{"id": "ticket", "clientUserMessageId": client}
+			}
+		case "thread/turns/list":
+			if scenario == "catalog" {
+				result["data"] = []object{{"id": "t", "status": "completed", "items": []object{{"type": "userMessage", "content": []object{{"type": "text", "text": "你好"}}}, {"type": "reasoning", "text": "private"}, {"type": "agentMessage", "text": "答复"}}}}
+				break
+			}
+			if scenario == "reconnect" && client == "" {
+				b, _ := os.ReadFile(filepath.Join(cwd, "saved-client"))
+				client = string(b)
+			}
+			if p.ItemsView != "full" || client == "" {
+				return
+			}
+			if scenario == "locked" && resumes == 1 {
+				result["data"] = []object{}
+				break
+			}
+			reads++
+			raw := strings.Replace(completed, "client-a", client, 1)
+			if scenario == "interactive" {
+				if resumes > 1 {
+					raw = strings.Replace(raw, "completed", "failed", 1)
+				} else if steer == "" {
+					raw = strings.Replace(raw, "completed", "inProgress", 1)
+				} else {
+					raw = strings.Replace(raw, final, `{"type":"userMessage","clientId":"`+steer+`"},`+final, 1)
+				}
+			}
+			if scenario == "steer" {
+				raw = strings.Replace(raw, final, `{"type":"userMessage"},`+final, 1)
+			}
+			if scenario == "busy" && reads == 1 {
+				raw = strings.Replace(raw, "completed", "inProgress", 1)
+			}
+			result["data"] = []json.RawMessage{json.RawMessage(raw)}
+		default:
+			return
+		}
+		out.Encode(object{"id": req.ID, "result": result})
+	}
+}
+
+func server(t *testing.T, scenario string) Config {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TP_CODEX_SCENARIO", scenario)
+	t.Setenv("TP_CODEX_RECOVER", "")
+	dir := t.TempDir()
+	t.Setenv("TP_CODEX_TEST_DIR", dir)
+	return Config{Exe: exe, CWD: dir}
+}
+
+func methods(t *testing.T, cfg Config) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(cfg.CWD, "methods"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(strings.Fields(string(b)), " ")
+}
+
+func TestSessionReads(t *testing.T) {
+	cfg := server(t, "refuse")
+	if err := cfg.Check(t.Context(), ""); err != nil {
+		t.Fatal(err)
+	}
+	thread, err := (Config{Exe: cfg.Exe}).Inspect(t.Context(), "source")
+	if err != nil || !sameProject(thread.CWD, cfg.CWD) {
+		t.Fatal(thread, err)
+	}
+	if got := methods(t, cfg); got != "initialize initialized exit initialize initialized thread/read exit" {
+		t.Fatal(got)
+	}
+}
+
+func TestPrepare(t *testing.T) {
+	for _, tc := range []struct {
+		mode, scenario, want string
+		category             error
+	}{
+		{"managed", "", "source", nil}, {"new", "", "branch", nil}, {"fork", "", "", ErrSession},
+		{"new", "rename-error", "branch", nil}, {"managed", "wrong-project", "", ErrProject},
+		{"managed", "wrong-thread", "", ErrSession}, {"new", "same-id", "", ErrPrepareUnknown},
+		{"new", "lost-start", "", ErrPrepareUnknown},
+	} {
+		t.Run(tc.mode+tc.scenario, func(t *testing.T) {
+			cfg := server(t, tc.scenario)
+			source := "source"
+			if tc.mode == "new" {
+				source = ""
+			}
+			id, err := cfg.Prepare(t.Context(), tc.mode, source, "助手")
+			if id != tc.want || !errors.Is(err, tc.category) {
+				t.Fatal(id, err)
+			}
+			trace := methods(t, cfg)
+			wantsCreate := tc.mode != "managed" && (err == nil || errors.Is(err, ErrPrepareUnknown))
+			count := strings.Count(trace, "thread/fork") + strings.Count(trace, "thread/start")
+			if (count == 1) != wantsCreate || count > 1 || strings.Contains(trace, "resume") || !strings.HasSuffix(trace, " exit") {
+				t.Fatal(trace)
+			}
+		})
+	}
+}
+
+func TestProtocolErrors(t *testing.T) {
+	// Exercise the real JSON writer, reader and request dispatcher without
+	// charging Windows process creation to a protocol test's deadline.
+	for _, tc := range []struct {
+		name, reply string
+		want        error
+	}{
+		{"wrong-id", `{"id":2,"result":{}}`, ErrProtocol},
+		{"malformed", "{broken", ErrProtocol},
+		{"unknown", `{"id":1,"error":{"code":-32601,"message":"private message"}}`, ErrUnsupported},
+		{"stall", "", context.DeadlineExceeded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client, peer := net.Pipe()
+			defer client.Close()
+			defer peer.Close()
+			if err := peer.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			s := &connection{wait: make(map[int]chan frame), done: make(chan struct{}), writes: make(chan outgoing)}
+			defer s.fail(ErrDisconnected)
+			go s.reader(client)
+			go s.writer(client)
+			ctx := t.Context()
+			if tc.reply == "" {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, 250*time.Millisecond)
+				defer cancel()
+			}
+			result := make(chan error, 1)
+			go func() { result <- s.call(ctx, "initialize", object{}, &struct{}{}) }()
+			// A timeout is meaningful only after a request actually reached the peer.
+			var request struct {
+				ID     int
+				Method string
+			}
+			if err := json.NewDecoder(peer).Decode(&request); err != nil || request.ID != 1 || request.Method != "initialize" {
+				t.Fatalf("initialize not received: %+v, %v", request, err)
+			}
+			if tc.reply != "" {
+				if _, err := fmt.Fprintln(peer, tc.reply); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := <-result; !errors.Is(err, tc.want) || strings.Contains(err.Error(), "private") {
+				t.Fatalf("got %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestProtocolErrorOverStdio(t *testing.T) {
+	cfg := server(t, "wrong-id")
+	if err := cfg.Check(t.Context(), ""); !errors.Is(err, ErrProtocol) {
+		t.Fatal(err)
+	}
+	if got := methods(t, cfg); got != "initialize exit" {
+		t.Fatal(got)
+	}
+}
+
+func TestCreateDeadline(t *testing.T) {
+	for _, method := range []string{"thread/start", "thread/resume", "turn/start", "initialize", "thread/queue/add"} {
+		want := 20 * time.Second
+		if method == "thread/start" {
+			want = time.Minute
+		}
+		if got := rpcTimeout(method); got != want {
+			t.Fatalf("%s: %v", method, got)
+		}
+	}
+	cfg := server(t, "stall-create")
+	err := cfg.withServer(t.Context(), func(call Call) error {
+		ctx, cancel := context.WithTimeout(t.Context(), 250*time.Millisecond)
+		defer cancel()
+		return call(ctx, "thread/start", object{"cwd": cfg.CWD}, &struct{}{})
+	})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+	if got := methods(t, cfg); strings.Count(got, "thread/start") != 1 {
+		t.Fatal(got)
+	}
+}
+
+func TestDeadlineDoesNotKillConnection(t *testing.T) {
+	cfg := server(t, "idle")
+	err := cfg.withServer(t.Context(), func(call Call) error {
+		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+		defer cancel()
+		if err := call(ctx, "probe/slow", object{}, &struct{}{}); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("got %v", err)
+		}
+		var value struct{ Thread Thread }
+		if err := call(t.Context(), "thread/read", object{"threadId": "saved"}, &value); err != nil {
+			return err
+		}
+		if value.Thread.ID != "saved" {
+			t.Fatal("late reply routed to wrong request")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDrainBeforeWait(t *testing.T) {
+	cfg := server(t, "drain")
+	if err := cfg.Check(t.Context(), ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := methods(t, cfg); got != "initialize initialized exit" {
+		t.Fatal(got)
+	}
+}

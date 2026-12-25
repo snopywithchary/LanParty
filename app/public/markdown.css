@@ -1,0 +1,347 @@
+.markdown {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  user-select: text;
+  line-height: 1.72;
+}
+.markdown :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6, hr, .md-code, .md-table) {
+  margin: 0.62em 0;
+}
+.markdown > :first-child,
+.markdown :is(li, blockquote) > :first-child {
+  margin-top: 0;
+}
+.markdown > :last-child,
+.markdown :is(li, blockquote) > :last-child {
+  margin-bottom: 0;
+}
+.markdown :is(h1, h2, h3, h4, h5, h6) {
+  line-height: 1.45;
+  font-weight: 650;
+  font-size: 1.04em;
+}
+.markdown h1 {
+  font-size: 1.35em;
+}
+.markdown h2 {
+  font-size: 1.2em;
+}
+.markdown h3 {
+  font-size: 1.1em;
+}
+.markdown .md-mention {
+  color: #593acb;
+  font-weight: 600;
+}
+.text .markdown strong {
+  font-weight: 700;
+  color: inherit;
+}
+.markdown a {
+  color: #4c37bf;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+.markdown a:hover {
+  color: #32168f;
+}
+.markdown .md-alt {
+  color: #69637f;
+}
+.markdown hr {
+  border: none;
+  border-top: 1px solid #cccbe0;
+}
+.markdown blockquote {
+  padding: 0.1em 0 0.1em 0.9em;
+  border-left: 3px solid #b6afe9;
+  color: #5d5879;
+}
+.markdown ul,
+.markdown ol {
+  padding-inline-start: 1.55em;
+}
+.markdown li + li {
+  margin-top: 0.16em;
+}
+.markdown li::marker {
+  color: #6455a3;
+}
+.markdown li :is(ul, ol) {
+  margin: 0.15em 0;
+}
+.markdown .md-task {
+  position: relative;
+  list-style: none;
+}
+.markdown .md-task input {
+  position: absolute;
+  top: 0.34em;
+  left: -1.45em;
+  width: 1.05em;
+  height: 1.05em;
+  margin: 0;
+  padding: 0;
+  appearance: none;
+  border: 1px solid #aaa5c2;
+  border-radius: 4px;
+  background: #fff;
+  color: #fff;
+  pointer-events: none;
+}
+.markdown .md-task input:checked {
+  background: var(--violet);
+  border-color: var(--violet);
+}
+.markdown .md-task input:checked::after {
+  content: '';
+  position: absolute;
+  inset: 0.09em auto auto 0.29em;
+  width: 0.23em;
+  height: 0.48em;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(42deg);
+}
+.markdown code,
+.markdown .md-codebar > span {
+  font-family: Consolas, 'SFMono-Regular', Menlo, monospace;
+  font-size: 0.93em;
+}
+.markdown :not(pre) > code {
+  border-radius: 0.35em;
+  background: #6755b014;
+  color: #483b86;
+  padding: 0.1em 0.32em;
+  white-space: break-spaces;
+}
+.markdown .md-code {
+  max-width: 100%;
+  border-radius: 9px;
+  overflow: hidden;
+  background: #222437;
+  color: #f3f2ff;
+}
+.markdown .md-codebar {
+  padding: 4px 6px 4px 13px;
+  background: #30334b;
+  color: #dddcf7;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  user-select: none;
+}
+.markdown .md-codebar > span {
+  font-size: 12px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.markdown .md-codebar button {
+  padding: 3px 8px;
+  border-radius: 5px;
+  font-size: 12px;
+  color: #eeecff;
+}
+.markdown .md-codebar button:hover {
+  background: #ffffff20;
+}
+.markdown pre {
+  margin: 0;
+  padding: 12px 14px;
+  line-height: 1.55;
+  tab-size: 4;
+  overflow: auto;
+  white-space: pre;
+  overflow-wrap: normal;
+  max-height: min(56vh, 36em);
+}
+.markdown .md-table {
+  overflow-x: auto;
+  max-width: 100%;
+  background: #ffffffbf;
+  border: 1px solid #dedfee;
+  border-radius: 8px;
+}
+.markdown table {
+  border-collapse: collapse;
+  width: max-content;
+  min-width: 100%;
+  text-align: left;
+  font-size: 0.94em;
+  line-height: 1.55;
+}
+.markdown th,
+.markdown td {
+  max-width: 28em;
+  padding: 0.42em 0.85em;
+  vertical-align: top;
+}
+.markdown th {
+  background: #eeeefa;
+  color: #433d65;
+  font-weight: 650;
+}
+.markdown td {
+  border-top: 1px solid #e6e6f1;
+}
+.markdown :is(th, td) + :is(th, td) {
+  border-left: 1px solid #e6e6f1;
+}
+.markdown tr:nth-child(even) {
+  background: #f9f9ff;
+}
+.markdown .md-left {
+  text-align: left;
+}
+.markdown .md-center {
+  text-align: center;
+}
+.markdown .md-right {
+  text-align: right;
+}
+.markdown :is(pre, .md-table):focus-visible {
+  outline: 2px solid #a193ff;
+  outline-offset: -2px;
+}
+@media (max-width: 550px) {
+  .markdown pre {
+    padding: 10px;
+  }
+  .markdown td,
+  .markdown th {
+    max-width: 16em;
+    padding: 0.4em 0.55em;
+  }
+}
+
+.diagram-frame {
+  position: fixed;
+  left: -1600px;
+  width: 1360px;
+  height: 920px;
+  visibility: hidden;
+  border: 0;
+  pointer-events: none;
+}
+.markdown .md-diagram {
+  border: 1px solid #dbd9ed;
+  border-radius: 10px;
+  width: min(550px, 55vw);
+  max-width: 100%;
+  background: white;
+  color: #34334c;
+}
+.markdown .md-diagram .md-codebar {
+  background: #f5f5fc;
+  border-bottom: 1px solid #e7e6f3;
+  color: #525071;
+  gap: 4px;
+}
+.markdown .md-diagram .md-codebar span {
+  margin-right: auto;
+  font:
+    600 12px/1.5 'Segoe UI',
+    sans-serif;
+}
+.markdown .md-diagram .md-codebar button {
+  color: #5444b7;
+}
+.markdown .md-diagram .md-codebar button:hover {
+  background: #e8e5f9;
+}
+.md-diagram pre {
+  font-size: 13px;
+  color: #393558;
+}
+.diagram-note {
+  padding: 8px 12px 0;
+  color: #726d89;
+  font-size: 12px;
+  user-select: none;
+}
+.md-diagram [data-do='diagram-open'],
+.diagram-large button {
+  display: block;
+  width: 100%;
+  background: white;
+  padding: 10px;
+  cursor: zoom-in;
+  border-radius: 0;
+}
+.diagram-image {
+  display: block;
+  margin: auto;
+  max-width: 100%;
+  max-height: min(52vh, 520px);
+  object-fit: contain;
+}
+#mdPreview:has(.md-diagram) {
+  max-height: min(34vh, 350px);
+}
+#mdPreview .md-diagram {
+  width: 100%;
+}
+#mdPreview .diagram-image {
+  max-height: min(21vh, 225px);
+}
+dialog.wide:has(.diagram-large) {
+  width: min(1240px, 96vw);
+}
+.diagram-large {
+  max-height: 74vh;
+  overflow: auto;
+}
+.diagram-large img {
+  width: 100%;
+  max-height: 69vh;
+}
+.diagram-large .original {
+  width: max-content;
+  min-width: 100%;
+  cursor: zoom-out;
+}
+.diagram-large .original img {
+  max-width: none;
+  max-height: none;
+  width: auto;
+}
+@media (max-width: 640px) {
+  .markdown .md-diagram {
+    width: 63vw;
+  }
+  .md-diagram .md-codebar {
+    padding-left: 8px;
+  }
+  .markdown .md-diagram .md-codebar button {
+    padding-inline: 5px;
+    white-space: nowrap;
+  }
+}
+@media (min-height: 720px) {
+  .compose:has(#mdPreview:not([hidden]) .md-diagram) textarea {
+    height: 102px;
+    font:
+      14px/1.45 Consolas,
+      'Microsoft YaHei',
+      monospace;
+  }
+}
+@media (max-width: 785px) {
+  .actions small {
+    display: none;
+  }
+}
+@media (max-width: 365px) {
+  .actions .primary {
+    padding: 8px 10px;
+  }
+  .actions .tiny {
+    width: 26px;
+  }
+}

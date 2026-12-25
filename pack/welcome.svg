@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="328" height="628" viewBox="0 0 164 314">
+ <defs>
+  <linearGradient id="bg" x1="0.2" y1="0" x2="0.82" y2="1">
+    <stop stop-color="#877bff"/><stop offset="0.56" stop-color="#6450eb"/><stop offset="1" stop-color="#4933c9"/>
+  </linearGradient>
+  <radialGradient id="halo">
+    <stop stop-color="#eee8ff" stop-opacity="0.23"/><stop offset="1" stop-color="#eee8ff" stop-opacity="0"/>
+  </radialGradient>
+ </defs>
+ <rect width="164" height="314" fill="url(#bg)"/>
+ <circle cx="82" cy="141" r="122" fill="url(#halo)"/>
+ <g fill="none" stroke="white">
+  <circle cx="82" cy="141" r="112" opacity=".11"/>
+  <circle cx="82" cy="141" r="86" opacity=".14"/>
+  <circle cx="82" cy="141" r="59" opacity=".17"/>
+ </g>
+ <g fill="#ebeaff">
+  <circle cx="113" cy="33.4" r="3.8"/>
+  <circle cx="34" cy="69.64" r="3.2"/>
+  <circle cx="136" cy="117.23" r="2.9"/>
+  <circle cx="34" cy="175.3" r="2.9"/>
+  <circle cx="122" cy="217.1" r="3.2"/>
+  <circle cx="31" cy="240.7" r="3.8"/>
+ </g>
+ <g transform="translate(18 75)">
+  <path d="M29 73V53a25 25 0 0 1 25-25h21a25 25 0 0 1 25 25v15a25 25 0 0 1-25 25H54l-19 12q-6 4-6-4Z" fill="white"/>
+  <path d="M46 56v11m12-23v33m12-26v19m12-13v7" stroke="#644fec" stroke-width="7" stroke-linecap="round"/>
+ </g>
+ <text x="82" y="285" font-family="Inter, sans-serif" font-size="11" font-weight="600" letter-spacing="2" text-anchor="middle" fill="#f4f0ff">TONGPIN</text>
+</svg>

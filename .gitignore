@@ -1,0 +1,40 @@
+# Dependencies and caches
+node_modules/
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Local build and packaging output
+/stage/
+/build-tools/
+/out/
+/Tongpin-Portable-*.zip
+/Tongpin-Setup-*.exe
+
+# Test output
+/coverage/
+/visual/
+
+# Tongpin user data and temporary Codex handoffs
+TongpinData/
+.tongpin/
+.party-wake-*/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+
+# Local notes, settings and logs
+/.scratch/
+.env
+.env.*
+!.env.example
+*.log
+
+# OS and editor files
+Thumbs.db
+Desktop.ini
+.DS_Store
+.idea/
+.vs/

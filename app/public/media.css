@@ -1,0 +1,188 @@
+.attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+  white-space: normal;
+}
+.markdown + .attachments {
+  margin-top: 8px;
+}
+.file-card {
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+  width: min(258px, 55vw);
+  border-radius: 11px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid #dedfeb;
+}
+.file-card .picture {
+  display: flex;
+  padding: 0;
+  width: 100%;
+  height: 153px;
+  justify-content: center;
+  background: #eaeaf2;
+  cursor: zoom-in;
+  border-radius: 0;
+}
+.picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.file-card .fetch,
+.picked {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  padding: 8px 10px;
+  color: #6551d0;
+  max-width: 100%;
+  height: 55px;
+}
+.file-card .fetch:hover {
+  background: #f5f3ff;
+}
+.file-card svg,
+.picked svg {
+  flex-shrink: 0;
+}
+.file-card span,
+.picked span,
+.file-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.file-card b,
+.picked b {
+  color: var(--ink);
+  font-size: 13px;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 550;
+}
+.file-card small,
+.picked small {
+  display: block;
+  font-size: 11px;
+  color: var(--mute);
+}
+#fileTray {
+  display: flex;
+  gap: 8px;
+  max-width: 100%;
+  overflow-x: auto;
+  padding-bottom: 10px;
+}
+.picked {
+  border-radius: 10px;
+  background: #f6f6fc;
+  flex: 0 0 196px;
+}
+.picked img {
+  width: 38px;
+  height: 38px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+.picked .tiny {
+  height: 24px;
+  width: 24px;
+}
+#uploadStatus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--violet);
+}
+#uploadStatus span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.large-image {
+  display: block;
+  max-height: 63vh;
+  max-width: 100%;
+  margin: auto;
+  object-fit: contain;
+  border-radius: 9px;
+}
+dialog.wide:has(.large-image) {
+  width: min(1020px, 95vw);
+}
+#mdPreview {
+  background: #f8f8fc;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  padding: 10px 14px;
+  max-height: min(170px, 20vh);
+  overflow: auto;
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+#mdPreview:before {
+  content: 'Markdown 预览';
+  display: block;
+  color: var(--mute);
+  font-size: 11px;
+  margin-bottom: 5px;
+}
+#previewToggle.active {
+  background: var(--pale);
+  color: var(--violet);
+}
+.chat.dragging .compose {
+  outline: 2px dashed var(--violet);
+  background: #f9f8ff;
+}
+.actions {
+  gap: 4px;
+}
+.actions small {
+  margin-left: 8px;
+}
+.compose {
+  min-width: 0;
+}
+@media (max-width: 650px) {
+  .actions .tiny {
+    width: 29px;
+    padding: 4px;
+  }
+  .actions {
+    gap: 1px;
+  }
+  .file-card {
+    width: min(222px, 54vw);
+  }
+  .chat .tools {
+    margin: 0;
+  }
+  .file-card .picture {
+    height: 122px;
+  }
+}
+@media (max-height: 590px) {
+  #mdPreview {
+    max-height: 80px;
+  }
+  .compose textarea {
+    min-height: 38px;
+    height: 38px;
+  }
+  .compose {
+    margin-bottom: 7px;
+  }
+}

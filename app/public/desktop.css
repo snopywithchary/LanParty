@@ -1,0 +1,853 @@
+/* Loaded after the shared styles in the Windows desktop build only. */
+:root {
+  --bg: #f5f5f5;
+  --ink: #202222;
+  --mute: #777b7d;
+  --edge: #e0e0e0;
+  --green: #07b65e;
+  --violet: #07874b;
+  --pale: #e2f5e8;
+  --bar-height: 64px;
+  --gutter: clamp(17px, 2vw, 30px);
+  font-family: 'Microsoft YaHei UI', 'Segoe UI', sans-serif;
+}
+button, input, select, dialog input {
+  border-radius: 5px;
+}
+button:hover, button.secondary:hover {
+  background: #0000000c;
+  border-color: #d6d8d8;
+  color: var(--ink);
+}
+button:focus-visible, summary:focus-visible {
+  outline: 2px solid #119658;
+}
+button.primary {
+  background: #08a957;
+  box-shadow: none;
+  font-weight: 500;
+}
+button.primary:hover:not(:disabled) {
+  background: #07994f;
+}
+button.secondary, input, select, #resources textarea {
+  border-color: var(--edge);
+  color: var(--ink);
+}
+input:focus, select:focus {
+  border-color: #47b780;
+  box-shadow: none;
+}
+input::placeholder, textarea::placeholder {
+  color: #939696;
+}
+dialog {
+  border-radius: 9px;
+  box-shadow: 0 10px 34px #1114;
+}
+dialog::backdrop {
+  background: #14171b40;
+  backdrop-filter: none;
+}
+dialog.wide {
+  width: min(660px, 93vw);
+}
+#toast {
+  background: #262829eb;
+  border-radius: 7px;
+  box-shadow: none;
+}
+#switcher, #log, #members, #picker, .desktop-home {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+:is(#switcher, #log, #members, #picker, .desktop-home):hover {
+  scrollbar-color: #0003 transparent;
+}
+
+/* App navigation */
+.layout {
+  background: var(--bg);
+}
+.dock {
+  flex: 0 0 60px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  padding: 19px 0 12px;
+  background: #292b2e;
+  color: #b4b6b9;
+}
+.dock > .face {
+  width: 35px;
+  height: 35px;
+  margin-bottom: 12px;
+}
+.dock button {
+  width: 39px;
+  height: 39px;
+  padding: 0;
+  color: inherit;
+}
+.dock button svg {
+  width: 21px;
+  height: 21px;
+  stroke-width: 1.7;
+}
+.dock button:hover {
+  color: #fff;
+  background: #ffffff12;
+}
+.dock .selected {
+  background: transparent;
+  color: #30da7c;
+}
+.dock .selected svg {
+  stroke-width: 2.3;
+}
+.dock .spacer ~ button svg {
+  width: 19px;
+  height: 19px;
+}
+.sessions {
+  display: flex;
+  flex: 0 0 clamp(217px, 22vw, 290px);
+  flex-direction: column;
+  min-width: 0;
+  background: #eaeaea;
+  border-right: 1px solid #dedede;
+}
+.session-search {
+  display: flex;
+  height: var(--bar-height);
+  flex: none;
+  gap: 9px;
+  align-items: center;
+  padding: 0 13px;
+  background: #f5f5f5;
+}
+.session-search label, .session-search button {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  height: 29px;
+  background: #e6e6e6;
+  border-radius: 5px;
+  color: #717375;
+}
+.session-search label {
+  flex: 1;
+  padding-left: 8px;
+  gap: 6px;
+}
+.session-search label svg {
+  width: 15px;
+  height: 15px;
+}
+.session-search label:focus-within {
+  background: #fff;
+  box-shadow: 0 0 0 1px #dedede;
+}
+.session-search input {
+  padding: 0 6px 0 0;
+  height: 100%;
+  font-size: 12px;
+  background: transparent;
+  margin: 0;
+  border: 0;
+}
+.session-search button {
+  width: 29px;
+  padding: 0;
+  color: #454748;
+}
+.session-search button:hover {
+  background: #dadada;
+}
+.session-warning, .session-empty {
+  margin: 8px 12px;
+  font-size: 12px;
+}
+.session-empty {
+  text-align: center;
+  margin-top: 28px;
+  color: var(--mute);
+}
+#switcher {
+  margin: 0;
+  flex: 1;
+  max-height: none;
+  min-height: 0;
+  overflow-x: hidden;
+}
+#switcher .room-link {
+  --tile: 43px;
+  display: grid;
+  position: relative;
+  grid-template-columns: var(--tile) minmax(0, 1fr) auto;
+  grid-template-rows: 22px 20px;
+  gap: 2px 11px;
+  padding: 12px 14px;
+  border-radius: 0;
+}
+#switcher .room-link:hover {
+  background: #dedede;
+}
+#switcher .room-link.selected {
+  background: #cdcdcd;
+  color: var(--ink);
+}
+.room-link b, .room-link small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.room-link b {
+  grid-area: 1 / 2;
+  font-weight: 500;
+  font-size: 14px;
+}
+.room-link time {
+  grid-area: 1 / 3;
+  justify-self: end;
+  font-size: 11px;
+  color: #838383;
+}
+.room-link small {
+  grid-area: 2 / 2 / 3 / -1;
+  background: none;
+  border-radius: 0;
+  padding: 0;
+  color: #797979;
+  font-size: 12px;
+}
+.room-link.selected :is(time,small) {
+  color: #646464;
+}
+.room-link em {
+  font-style: normal;
+  color: #de3e3e;
+}
+.room-link.muted small {
+  padding-right: 18px;
+}
+.room-link > svg {
+  grid-area: 2 / 3;
+  justify-self: end;
+  color: #898989;
+}
+.mosaic {
+  grid-area: 1 / 1 / 3 / 2;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  width: var(--tile);
+  height: var(--tile);
+  border-radius: 5px;
+  gap: 1px;
+  background: #fafafa;
+}
+.room-link .mosaic .face {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  font-size: 11px;
+}
+.room-link .mosaic.single .face {
+  grid-area: 1 / 1 / -1 / -1;
+  font-size: 18px;
+}
+.mosaic > span:empty {
+  background: #d5d7d7;
+}
+.mosaic svg {
+  width: 14px;
+  height: 14px;
+}
+.unread {
+  position: absolute;
+  top: 6px;
+  left: calc(var(--tile) + 18px);
+  transform: translateX(-100%);
+  min-width: 17px;
+  padding: 0 4px;
+  background: #fa5151;
+  border-radius: 12px;
+  color: #fff;
+  font: 11px/17px 'Segoe UI', sans-serif;
+  text-align: center;
+}
+.unread-dot {
+  min-width: 9px;
+  height: 9px;
+  top: 9px;
+  padding: 0;
+  font-size: 0;
+  line-height: 0;
+}
+
+/* Conversation */
+.chat {
+  min-height: 0;
+}
+.chathead, .railhead {
+  padding: 0 var(--gutter);
+  gap: 6px;
+  height: var(--bar-height);
+  min-height: var(--bar-height);
+  border-bottom: 1px solid var(--edge);
+}
+.chathead .title {
+  overflow: hidden;
+}
+.chathead .title h2 {
+  font-weight: 500;
+  font-size: 17px;
+  letter-spacing: 0;
+  max-width: none;
+}
+.title small {
+  font-size: 11px;
+  margin-top: 2px;
+  color: #818485;
+  white-space: nowrap;
+}
+.dot {
+  width: 6px;
+  height: 6px;
+}
+.chathead :is(.tiny,button.secondary), .railhead .mobile {
+  display: inline-flex;
+  width: 33px;
+  height: 33px;
+  gap: 0;
+  font-size: 0;
+  padding: 0;
+  flex: none;
+  color: #454748;
+  background: transparent;
+  border: none;
+}
+.chathead button:hover, .railhead button:hover {
+  background: #e5e5e5;
+}
+.chathead svg, .actions svg {
+  stroke-width: 1.7;
+  width: 19px;
+  height: 19px;
+}
+#notice, #search {
+  margin: 0;
+  padding: 6px var(--gutter);
+  border-radius: 0;
+}
+#search {
+  background: #ebebeb;
+}
+#log {
+  padding: 8px var(--gutter) 18px;
+}
+#newMessages {
+  background: #fff;
+  margin: 0 0 8px;
+  border-radius: 20px;
+  box-shadow: 0 1px 6px #0001;
+}
+.date, .earlier, .byline {
+  font-size: 12px;
+  font-weight: 400;
+  color: #858787;
+}
+.date {
+  margin: 10px 0 16px;
+}
+.msg {
+  gap: 12px;
+  margin: 0 0 20px;
+}
+.msg:last-child {
+  margin-bottom: 2px;
+}
+.face {
+  border-radius: 5px;
+  font-weight: 500;
+}
+.c0 { background: #b4d9f6; color: #215681; }
+.c1 { background: #f5cc9f; color: #884624; }
+.c2 { background: #a9e3ce; color: #1b6751; }
+.c3 { background: #f7c4c8; color: #974554; }
+.c4 { background: #cfc5ee; color: #584592; }
+.face.robot {
+  background: #53637a;
+}
+.msg > .face {
+  width: 38px;
+  height: 38px;
+  font-size: 16px;
+}
+.msg .content {
+  position: relative;
+  max-width: min(calc(100% - 52px), 85%, 920px);
+}
+.byline {
+  margin: -2px 0 4px;
+}
+.byline time {
+  opacity: 0;
+  color: #858787;
+}
+.msg:hover time {
+  opacity: 1;
+}
+.mine .byline {
+  position: absolute;
+  top: -15px;
+  right: 0;
+  font-size: 0;
+}
+.badge {
+  background: var(--pale);
+  color: var(--violet);
+  border-radius: 3px;
+  padding: 0 4px;
+  font-weight: 400;
+}
+.msg .text {
+  --bubble: #fff;
+  background: var(--bubble);
+  border: 0;
+  border-radius: 5px;
+  position: relative;
+  padding: 8px 12px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.mine .text {
+  --bubble: #95ec69;
+}
+.msg .text::before {
+  content: '';
+  position: absolute;
+  top: 13px;
+  left: -5px;
+  width: 10px;
+  height: 10px;
+  transform: rotate(45deg);
+  background: var(--bubble);
+  border-radius: 1px;
+}
+.mine .text::before {
+  left: auto;
+  right: -5px;
+}
+.msg .markdown {
+  line-height: inherit;
+}
+.msg .text strong {
+  color: inherit;
+}
+.markdown a, .markdown li::marker {
+  color: #38628c;
+}
+.quoted {
+  color: #535c60;
+  border-color: #0003;
+}
+.msg .tools {
+  visibility: hidden;
+  margin: 0 6px;
+  gap: 1px;
+}
+.msg:hover .tools, .msg .tools:focus-within {
+  visibility: visible;
+}
+.tools .tiny {
+  padding: 6px;
+}
+.text:has(> .attachments:only-child) {
+  padding: 0;
+  background: transparent;
+}
+.text:has(> .attachments:only-child)::before {
+  display: none;
+}
+.file-card, .picked {
+  border-radius: 6px;
+  border-color: var(--edge);
+}
+.file-card .fetch, .picked {
+  color: #71777a;
+}
+.file-card .fetch:hover, .picked {
+  background: #f0f1f1;
+}
+.file-card .fetch > svg:first-child {
+  width: 31px;
+  height: 35px;
+  background: #5795e3;
+  color: #fff;
+  border-radius: 4px;
+  padding: 5px;
+}
+.pending-message {
+  border-radius: 6px;
+  background: #e4f6dd;
+}
+
+/* Keep the input above the send button. Put the attachment toolbar at the top. */
+.compose, .compose:focus-within {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  margin: 0;
+  padding: 5px var(--gutter) 51px;
+  background: #fff;
+  border: 0;
+  border-top: 1px solid var(--edge);
+  border-radius: 0;
+  box-shadow: none;
+}
+.compose .actions {
+  order: -1;
+  gap: 6px;
+  margin-left: -6px;
+  margin-bottom: 5px;
+}
+.actions .tiny {
+  color: #4a4c4e;
+  padding: 6px;
+}
+.actions .tiny:hover {
+  background: #eee;
+  color: var(--violet);
+}
+.actions small {
+  position: absolute;
+  bottom: 17px;
+  margin: 0 0 0 6px;
+  font-size: 11px;
+  color: #9a9c9e;
+}
+.actions .primary {
+  position: absolute;
+  bottom: 10px;
+  right: var(--gutter);
+  width: 83px;
+  height: 32px;
+  background: #eee;
+  color: #079c52;
+  letter-spacing: 1px;
+  font-size: 14px;
+}
+.actions .primary svg {
+  display: none;
+}
+.actions .primary:hover:not(:disabled) {
+  color: #fff;
+  background: #08ae57;
+}
+.compose textarea {
+  min-height: 0;
+  height: clamp(48px, 10vh, 118px);
+  padding: 1px 0;
+  font-size: 14px;
+  color: var(--ink);
+}
+.compose textarea::placeholder {
+  color: #aaa;
+  font-size: 13px;
+}
+#replyto, #mdPreview, .note {
+  background: #f6f6f6;
+  border-radius: 4px;
+}
+#replyto {
+  border-color: #b6bdb9;
+}
+#picker {
+  z-index: 2;
+  border-color: var(--edge);
+  box-shadow: 0 5px 18px #0002;
+  border-radius: 7px;
+}
+#picker .highlight, .selected, .bubblelogo {
+  background: var(--pale);
+  color: var(--violet);
+}
+#picker .face {
+  width: 30px;
+  height: 30px;
+}
+
+/* Right-hand group details */
+#rail {
+  position: fixed;
+  z-index: 4;
+  inset: 0 0 0 auto;
+  width: min(295px, 92vw);
+  border: 0;
+  border-left: 1px solid var(--edge);
+  background: #fcfcfc;
+  transform: translateX(100%);
+  visibility: hidden;
+}
+#rail.open {
+  visibility: visible;
+  transform: none;
+  box-shadow: -4px 0 16px #0000000d;
+}
+#rail.open + #veil {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  background: transparent;
+}
+.railhead {
+  font-weight: 500;
+  font-size: 16px;
+}
+.group {
+  background: transparent;
+  border: 0;
+  color: var(--ink);
+  margin: 0;
+  border-radius: 0;
+  padding: 18px 21px;
+  border-bottom: 1px solid var(--edge);
+}
+.hash {
+  color: var(--violet);
+  background: var(--pale);
+  border-radius: 5px;
+}
+.group small, .sect, .sect small {
+  color: var(--mute);
+}
+.sect {
+  margin: 15px 0 6px;
+  font-weight: 400;
+}
+.person {
+  padding: 7px;
+}
+.room-settings {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--edge);
+  padding: 8px 12px 12px;
+}
+.room-settings button {
+  justify-content: flex-start;
+  padding: 10px;
+  color: var(--ink);
+}
+#muteGroup > button {
+  width: 100%;
+}
+.room-settings [data-do='leave'] {
+  color: var(--red);
+}
+
+#alerts label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  font-size: 14px;
+  font-weight: 400;
+  cursor: pointer;
+}
+#alerts input[type='checkbox'] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: #08a957;
+  cursor: pointer;
+}
+#alerts input:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+#alerts .sub {
+  margin-top: 15px;
+  font-size: 13px;
+}
+#alerts .buttons button {
+  min-width: 83px;
+  padding-block: 7px;
+}
+
+/* Joining a group leaves the session list and navigation accessible. */
+.desktop-home {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 24px;
+  background: #fafafa;
+}
+.desktop-home .setup, .legacy-groups {
+  max-width: 390px;
+  margin: 0 auto;
+}
+.desktop-home .setup {
+  padding: clamp(0px, 10vh - 44px, 76px) 0 0;
+}
+.desktop-home h1 {
+  font-weight: 500;
+  font-size: 22px;
+}
+.desktop-home .tabs {
+  border-radius: 7px;
+  background: #eaeaea;
+  margin: 16px 0;
+}
+.desktop-home .tabs button {
+  padding: 6px 8px;
+}
+.desktop-home label {
+  margin-top: 12px;
+}
+.desktop-home input {
+  height: 38px;
+}
+.legacy-groups {
+  margin-top: 24px;
+}
+.legacy-groups:empty {
+  display: none;
+}
+.legacy-groups h2 {
+  color: var(--mute);
+  font-size: 13px;
+  font-weight: 400;
+  margin-bottom: 7px;
+}
+.legacy-groups .room-link {
+  background: #fff;
+  border: 1px solid var(--edge);
+  margin: 3px 0;
+}
+.legacy-groups small {
+  color: var(--violet);
+}
+
+/* The local assistant and its permissions are desktop-only. */
+.chathead #wake {
+  flex: none;
+  gap: 5px;
+  padding: 6px 9px;
+  color: #434748;
+  font-size: 13px;
+}
+#wake small {
+  padding-left: 3px;
+  color: var(--violet);
+  font-size: 11px;
+}
+#wake:is([data-state='busy'], [data-state='starting']) small {
+  color: #9b6508;
+}
+#wake:is([data-state='error'], [data-blocked='true'], :not([data-pending='0'], [data-state='busy'])) small {
+  color: var(--red);
+}
+.person-id :is(.bot-project, .bot-task) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: #596364;
+  font-weight: 400;
+}
+.person-id .bot-project {
+  color: var(--violet);
+}
+dialog:has(#binding) {
+  width: min(660px, 94vw);
+  padding: 0 24px;
+  scroll-padding-block: 68px 80px;
+  scrollbar-width: thin;
+}
+dialog:has(#binding) header {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  margin: 0;
+  padding: 9px 0;
+  background: white;
+}
+#binding label {
+  margin-top: 9px;
+  font-weight: 500;
+}
+#binding > label:has(> input:not([type='checkbox']), > .inline, > select) {
+  display: grid;
+  grid-template-columns: 136px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+#binding .inline {
+  margin: 0;
+}
+#binding :is(input:not([type='checkbox']),select) {
+  height: 34px;
+  margin-top: 0;
+  padding-inline: 10px;
+}
+#binding .inline button {
+  height: 34px;
+  font-size: 13px;
+}
+#cli-config {
+  background: #f5f6f6;
+  border-radius: 5px;
+}
+#cli-config[open] .inline {
+  margin-top: 8px;
+}
+#binding > .buttons {
+  padding: 10px 0 13px;
+  margin-top: 10px;
+  border-top: 1px solid var(--edge);
+  background: #fff;
+}
+#binding .buttons button {
+  padding-block: 8px;
+}
+#disable-confirmation .buttons {
+  margin-top: 10px;
+  justify-content: flex-end;
+}
+
+@media (max-width: 920px) {
+  :root {
+    --bar-height: 56px;
+    --gutter: 16px;
+  }
+  .dock { flex-basis: 54px; }
+  #switcher .room-link {
+    --tile: 39px;
+    padding: 10px 11px;
+    column-gap: 9px;
+  }
+  .session-search { padding-inline: 11px; }
+  .unread { top: 5px; left: calc(var(--tile) + 15px); }
+  .unread-dot { top: 9px; }
+  .chathead { gap: 2px; }
+  .chathead .title h2 { font-size: 16px; }
+  .msg .content { max-width: calc(100% - 50px); }
+  .msg .tools { margin: 0 2px; }
+}
+@media (max-height: 650px) {
+  .dock { gap: 6px; padding-top: 13px; }
+  .compose, .compose:focus-within { padding-bottom: 44px; }
+  .compose textarea { height: 48px; }
+  .actions .primary { height: 29px; bottom: 8px; }
+  .actions small { bottom: 13px; }
+  #mdPreview { max-height: 12vh; }
+  .msg { margin-bottom: 16px; }
+  .group { padding-block: 12px; }
+  .person { padding-block: 4px; }
+  .room-settings button { padding-block: 7px; }
+}
