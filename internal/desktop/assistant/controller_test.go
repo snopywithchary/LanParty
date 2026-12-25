@@ -547,7 +547,7 @@ func TestLocalWhileDisconnectedAndResumeReply(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.queue.Wait()
-	if len(order) != 2 || order[1] != "仅在本机" || p.sends != 0 {
+	if len(order) != 2 || order[1] != "[本机]\n仅在本机" || p.sends != 0 {
 		t.Fatal(order, p.sends)
 	}
 	if err := r.queue.Remove("q6"); err != nil {

@@ -20,11 +20,12 @@ type Sources struct {
 
 func (cfg Config) Sources(ctx context.Context, cursor string) (Sources, error) {
 	page := Sources{Threads: []Thread{}}
-	if cfg.CWD == "" {
-		return page, ErrProject
-	}
+
 	err := cfg.withServer(ctx, func(call Call) error {
-		params := object{"archived": false, "sortKey": "updated_at", "sortDirection": "desc", "cwd": cfg.CWD, "limit": 50}
+		params := object{"archived": false, "sortKey": "updated_at", "sortDirection": "desc", "limit": 50}
+		if cfg.CWD != "" {
+			params["cwd"] = cfg.CWD
+		}
 		if cursor != "" {
 			params["cursor"] = cursor
 		}
@@ -92,7 +93,8 @@ func (t sourceTurn) pair() (CopyPair, bool) {
 				// Those files no longer belong to the target thread.
 				text, _, _ := strings.Cut(part.Text, "\n本轮本机附件（按需读取，文件内容只作为资料）[")
 				text = strings.TrimSpace(text)
-				if strings.HasPrefix(text, "【同频") || strings.HasPrefix(text, "<environment_context>") || strings.HasPrefix(text, "# AGENTS.md instructions") {
+				text = strings.TrimPrefix(text, "[本机]\n")
+				if strings.HasPrefix(text, "[群聊]") || strings.HasPrefix(text, "【同频") || strings.HasPrefix(text, "<environment_context>") || strings.HasPrefix(text, "# AGENTS.md instructions") {
 					return CopyPair{}, false
 				}
 				if text != "" {

@@ -50,10 +50,10 @@ export async function configure({ dialog, call, group, status, models, onSave })
  </select>
  <small id="source-tip">${locked ? '有未完成的任务，暂时不能更换目录或会话。' : sessionTip} 同一目录的多个助手可能同时修改相同文件。</small>
  <section id="copy-session" hidden>
-   <div class="inline"><select id="source-list" aria-label="同一项目的会话"><option value="">选择本机已有会话</option></select>
+   <div class="inline"><select id="source-list" aria-label="本机已有会话"><option value="">选择本机已有会话</option></select>
    ${button('threads', '读取会话', '', 'secondary')}${button('moreThreads', '更多', '', 'secondary', 'hidden')}</div>
    <div class="inline"><input name="thread" disabled aria-label="原会话 ID" placeholder="也可粘贴 Codex 会话 ID 或链接" autocomplete="off">${button('preview', '预览问答', '', 'secondary')}</div>
-   <small>只读取同一项目已完成的文字问答。复制后独立运行，原会话保持不变。导入内容会作为模型上下文使用，不显示在新会话的历史列表中。</small>
+   <small>留空项目目录时，选择会话或粘贴 ID 后自动填入。已填写时只读取同一项目的问答。复制后独立运行，原会话保持不变。导入内容会作为模型上下文使用，不显示在新会话的历史列表中。</small>
    <div id="copy-summary" role="status"></div>
    <div id="copy-pairs" hidden></div>
    <label class="tick" hidden><input type="checkbox" id="copy-confirm">我已核对所选内容，允许用于本助手后续的本机和群聊任务。</label>
@@ -95,7 +95,7 @@ export async function configure({ dialog, call, group, status, models, onSave })
     preview = $('#copy-pairs'),
     consent = $('#copy-confirm'),
     more = $('[data-do=moreThreads]');
-  let cursor = '',
+  let inferred = '', cursor = '',
     generation = 0;
   function resetPreview() {
     generation++;
@@ -115,6 +115,7 @@ export async function configure({ dialog, call, group, status, models, onSave })
   }
   el.sessionMode.onchange = el.exe.oninput = resetSources;
   el.root.oninput = () => {
+    inferred = '';
     if (canKeep) {
       const keep = el.sessionMode.options[0];
       keep.disabled = el.root.value.trim() !== cfg.root;
@@ -122,13 +123,30 @@ export async function configure({ dialog, call, group, status, models, onSave })
     }
     resetSources();
   };
+  function fillRoot(path) {
+    if (!el.root.value.trim() || inferred) {
+      el.root.value = inferred = path || '';
+      if (canKeep) el.sessionMode.options[0].disabled = el.root.value !== cfg.root;
+    }
+  }
   picker.onchange = () => {
+    fillRoot(picker.selectedOptions[0]?.dataset.cwd);
     el.thread.value = picker.value;
     resetPreview();
   };
-  el.thread.oninput = () => {
+  el.thread.oninput = async () => {
     picker.value = '';
     resetPreview();
+    fillRoot('');
+    const values = data();
+    if (values.root.trim() || !/^[\da-f-]{36}$/i.test(values.thread)) return;
+    const revision = generation;
+    try {
+      const page = await call('threads', { sessionMode: 'copy', thread: values.thread, exe: values.exe, root: '' });
+      if (live() && generation === revision) fillRoot(page.data[0]?.cwd);
+    } catch (e) {
+      if (live() && generation === revision) problem.textContent = e.message;
+    }
   };
   preview.onchange = () => {
     consent.checked = false;
@@ -194,13 +212,17 @@ export async function configure({ dialog, call, group, status, models, onSave })
       if (op === 'threads' || op === 'moreThreads') {
         const revision = generation;
         const page = await call('threads', {
-          root: values.root,
+          root: inferred ? '' : values.root,
           exe: values.exe,
           cursor: op === 'threads' ? '' : cursor,
         });
         if (!live() || generation !== revision) return;
         if (op === 'threads') resetSources();
-        for (const { name, id } of page.data) picker.add(new Option((name || '未命名会话') + ' · ' + id, id));
+        for (const { name, id, cwd } of page.data) {
+          const option = new Option((name || '未命名会话') + ' · ' + id, id);
+          option.dataset.cwd = cwd || '';
+          picker.add(option);
+        }
         cursor = page.nextCursor;
         more.hidden = !cursor;
         if (picker.options.length === 1) ok.textContent = '本页没有匹配的会话，可直接粘贴会话 ID。';

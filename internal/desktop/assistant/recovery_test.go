@@ -221,7 +221,7 @@ func TestRestartRecoversClassifierOnlyOnce(t *testing.T) {
 			}
 			return codex.Answer{TurnID: job.TurnID, Text: "[[1,2]]"}, nil
 		}
-		if !strings.Contains(prompt, "questions 的全部问题一次回答") {
+		if strings.Count(prompt, "[群聊]") != 2 || !strings.Contains(prompt, "[问题2 source=") {
 			t.Error("classifier resubmitted or grouping lost")
 		}
 		answers++

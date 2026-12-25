@@ -114,7 +114,7 @@ func (r *run) ask(ctx context.Context, job *binding.Pending, prompt string, curr
 	// Live tools run on a separate worker. Serialize their checkpoints with
 	// turn/start and steer acknowledgements, never with remote reads.
 	var checkpoint sync.Mutex
-	opts := codex.Options{Settings: codex.Settings{Model: cfg.Model, Effort: cfg.Effort, Reviewer: cfg.Reviewer, Sandbox: cfg.Sandbox}, Mode: r.mode, Save: func(ref codex.TurnRef) error {
+	opts := codex.Options{DeveloperInstructions: assistantInstructions(cfg), Settings: codex.Settings{Model: cfg.Model, Effort: cfg.Effort, Reviewer: cfg.Reviewer, Sandbox: cfg.Sandbox}, Mode: r.mode, Save: func(ref codex.TurnRef) error {
 		checkpoint.Lock()
 		defer checkpoint.Unlock()
 		// The staged input belongs to this save even when validation or the disk write fails.
@@ -166,7 +166,7 @@ func (r *run) ask(ctx context.Context, job *binding.Pending, prompt string, curr
 	// owner's workspace-write policy or automatic reviewer.
 	if (job.Kind == "reply" || job.Kind == "group") && !recovery {
 		var inputs []wake.Message
-		if job.Kind == "group" || json.Unmarshal(job.Messages, &inputs) != nil || len(inputs) == 0 || inputs[0].Operation == "" {
+		if job.Kind == "group" || json.Unmarshal(job.Messages, &inputs) != nil || len(inputs) != 1 || (inputs[0].Operation != "owner" && inputs[0].Operation != "approved") {
 			opts.Settings.Sandbox = "readOnly"
 			opts.Settings.Reviewer = "user"
 		}

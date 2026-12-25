@@ -54,7 +54,7 @@ func TestAttachmentToolsLazyAndScoped(t *testing.T) {
 	batch := []wake.Message{m}
 	meta := tool(t, task, batch, listAttachments, map[string]string{"messageId": m.ID})
 	for _, expected := range []string{firstID, secondID, "图.png", "image/png", fmt.Sprintf(`"size":%d`, len(pdf))} {
-		if !strings.Contains(meta.Text, expected) || !strings.Contains(task.Prompt, expected) {
+		if !strings.Contains(meta.Text, expected) || !strings.Contains(task.Prompt, strings.Replace(expected, `"size":`, "", 1)) {
 			t.Fatal("missing metadata", expected)
 		}
 	}

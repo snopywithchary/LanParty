@@ -172,6 +172,9 @@ func TestIsolatedGroupTools(t *testing.T) {
 			}
 			return nil
 		}
+		if bytes.Count(responseBody, []byte("SYNTHETIC_ASSISTANT_POLICY")) != 1 {
+			t.Error("expected one assistant policy", step)
+		}
 		n := int(step) - 1
 		if n == 1 || n > len(names)+1 {
 			if bytes.Count(responseBody, []byte("SYNTHETIC_SOURCE_QUESTION")) != 1 || bytes.Count(responseBody, []byte(`"LOCAL_1"`)) != 1 {
@@ -217,11 +220,13 @@ func TestIsolatedGroupTools(t *testing.T) {
 	if _, err := owner.Ask(ctx, source, "SYNTHETIC_SOURCE_QUESTION", Options{Settings: Settings{Sandbox: "readOnly", Reviewer: "user"}}); err != nil {
 		t.Fatal(err)
 	}
-	list, err := cfg.Sources(ctx, "")
-	if err != nil || !slices.ContainsFunc(list.Threads, func(s Thread) bool { return s.ID == source }) {
+	picker := Config{Exe: cfg.Exe}
+	list, err := picker.Sources(ctx, "")
+	if err != nil || !slices.ContainsFunc(list.Threads, func(s Thread) bool { return s.ID == source && sameProject(s.CWD, cfg.CWD) }) {
 		t.Fatal("missing source in same-project picker", err)
 	}
 	cfg.DynamicTools = specs
+	cfg.DeveloperInstructions = "SYNTHETIC_ASSISTANT_POLICY"
 	view, err := cfg.PreviewCopy(ctx, source)
 	if err != nil || len(view.Pairs) != 1 || view.Pairs[0].Question != "SYNTHETIC_SOURCE_QUESTION" || view.Pairs[0].Answer != "LOCAL_1" {
 		t.Fatal("missing preview of completed answer", err)
@@ -268,7 +273,18 @@ func TestIsolatedGroupTools(t *testing.T) {
 }
 
 func TestIsolatedAppServer(t *testing.T) {
-	cfg, calls := isolatedServer(t, nil)
+	cfg, calls := isolatedResponses(t, nil, nil, false, func(n int32, req *http.Request) object {
+		var payload json.RawMessage
+		if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
+			t.Error(err)
+			return nil
+		}
+		if count := bytes.Count(payload, []byte("SYNTHETIC_STATIC_RULE")); count != 1 {
+			t.Errorf("request %d: policy count %d", n, count)
+		}
+		return nil
+	})
+	cfg.DeveloperInstructions = "SYNTHETIC_STATIC_RULE"
 	cfg.DynamicTools = task.GroupTools()
 	ctx, cancel := context.WithTimeout(t.Context(), 95*time.Second)
 	defer cancel()
@@ -313,7 +329,9 @@ func TestIsolatedAppServer(t *testing.T) {
 		t.Fatal("read-back", err)
 	}
 	err = cfg.withServer(ctx, func(call Call) error {
-		mode, e := cfg.resume(ctx, call, branch)
+		external := cfg
+		external.DeveloperInstructions = ""
+		mode, e := external.resume(ctx, call, branch)
 		if e != nil {
 			return e
 		}

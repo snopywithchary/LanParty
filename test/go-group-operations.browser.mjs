@@ -90,7 +90,7 @@ await d.desktopTest('group-operations', async (fixture) => {
   await waitFor('operation answer', async () =>
     (await history(client)).some((m) => m.replyTo === first.msg.id && m.role === 'bot'),
   );
-  assert.match(JSON.stringify(await turns(a)), /本机所有者已授权本次项目操作/);
+  assert.match(JSON.stringify(await turns(a)), /\[本次已授权\]/);
   const second = await apply('生成脚本');
   await second.item.getByText('拒绝', { exact: true }).click();
   await second.item.waitFor({ state: 'detached' });
@@ -150,7 +150,7 @@ await d.desktopTest('group-operations', async (fixture) => {
   await studio.locator('[data-do=resume]').click();
   await waitFor('owner operations', async () => (await turns(a)).length === 3);
   const log = await turns(a);
-  assert.match(JSON.stringify(log[1]), /本机所有者已授权本次项目操作/);
+  assert.match(JSON.stringify(log[1]), /\[本人\]/);
   assert.match(JSON.stringify(log[1]), /统计三行文本/);
   console.log('PASS owner controls, guarded shortcuts, pause, priority, order synced across both windows');
   b.id = a.id;

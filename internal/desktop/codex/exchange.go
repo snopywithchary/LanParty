@@ -10,15 +10,16 @@ import (
 )
 
 type Options struct {
-	Settings       Settings
-	runtime        *Runtime
-	op             *operation
-	Previous       *TurnRef // Recovery may resume a released queue, never submit again.
-	Save           func(TurnRef) error
-	Mode           func(string)
-	Tool           ToolHandler
-	HasAttachments func() bool
-	Interval       time.Duration
+	DeveloperInstructions string
+	Settings              Settings
+	runtime               *Runtime
+	op                    *operation
+	Previous              *TurnRef // Recovery may resume a released queue, never submit again.
+	Save                  func(TurnRef) error
+	Mode                  func(string)
+	Tool                  ToolHandler
+	HasAttachments        func() bool
+	Interval              time.Duration
 }
 
 func (o Options) save(ref TurnRef) error {
@@ -76,7 +77,11 @@ func (cfg Config) resume(ctx context.Context, call Call, id string) (string, err
 			Status  struct{ Type string }
 		}
 	}
-	err := call(ctx, "thread/resume", object{"threadId": id, "excludeTurns": true}, &r)
+	params := object{"threadId": id, "excludeTurns": true}
+	if cfg.DeveloperInstructions != "" {
+		params["developerInstructions"] = cfg.DeveloperInstructions
+	}
+	err := call(ctx, "thread/resume", params, &r)
 	if err != nil {
 		var rpc *rpcError
 		if errors.As(err, &rpc) && rpc.Code == -32600 && rpc.Message == "thread "+id+" already has an active writer" {
@@ -187,6 +192,9 @@ func submit(ctx context.Context, call Call, text, state string, o Options, ref *
 }
 
 func (cfg Config) exchange(ctx context.Context, call Call, id, text string, o Options) (Answer, error) {
+	if o.DeveloperInstructions != "" {
+		cfg.DeveloperInstructions = o.DeveloperInstructions
+	}
 	var ref TurnRef
 	var state string
 	uncertain := o.Previous != nil

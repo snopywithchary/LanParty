@@ -55,9 +55,10 @@ func (e *rpcError) Unwrap() error {
 }
 
 type Config struct {
-	Exe          string // Absolute executable resolved by the platform CLI package.
-	CWD          string
-	DynamicTools []object
+	Exe                   string // Absolute executable resolved by the platform CLI package.
+	CWD                   string
+	DynamicTools          []object
+	DeveloperInstructions string
 }
 
 type object = map[string]any

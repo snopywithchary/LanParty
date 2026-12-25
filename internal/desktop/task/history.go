@@ -21,7 +21,7 @@ func historyTools() []map[string]any {
 	type obj = map[string]any
 	spec := func(name, description string) obj {
 		fields := obj{
-			"source": obj{"type": "string", "description": "本轮 questions 中对应提问的 source。只有一个问题时可省略。"},
+			"source": obj{"type": "string", "description": "多问时传对应问题标注的 source，单问省略。"},
 			"cursor": obj{"type": "string", "description": "继续读取时传上页 nextCursor。"},
 			"limit":  obj{"type": "integer", "minimum": 1, "maximum": 100, "description": "本次最多返回的消息数，默认 30。"},
 		}

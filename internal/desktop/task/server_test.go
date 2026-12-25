@@ -109,7 +109,7 @@ func TestServerContextAndAttachments(t *testing.T) {
 		t.Fatal("wrong version in handoff")
 	}
 	history := []byte(task.Prompt)
-	if !bytes.Contains(history, []byte(quote.Text)) || !bytes.Contains(history, []byte("数据处理")) || bytes.Contains(history, []byte("第二版")) || bytes.Contains(history, []byte("private-assistant")) {
+	if !bytes.Contains(history, []byte(quote.Text)) || bytes.Contains(history, []byte("数据处理")) || bytes.Contains(history, []byte("第二版")) || bytes.Contains(history, []byte("private-assistant")) {
 		t.Fatal("unexpected context")
 	}
 	writeLocal(t, task.Dir, "答复.md", body)

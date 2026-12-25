@@ -7,7 +7,7 @@ import (
 )
 
 // Set with -X when packaging. The default matches the current source tree.
-var Number = "2.0.4"
+var Number = "2.0.5"
 
 func Requested() bool {
 	if len(os.Args) != 2 || os.Args[1] != "--version" {

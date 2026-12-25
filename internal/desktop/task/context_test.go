@@ -41,7 +41,7 @@ func TestGroupPromptDropsRoomWindowAndKeepsHistoryTool(t *testing.T) {
 			t.Fatal("unexpected group context", hidden)
 		}
 	}
-	if !strings.Contains(task.Prompt, m.Text) || reads != 0 {
+	if task.Prompt != "[群聊][甲][只读]\n请阅读接口.md" || reads != 0 {
 		t.Fatal("question missing or preloaded more history")
 	}
 	page := tool(t, task, []wake.Message{m}, getMessages, map[string]any{})
@@ -82,7 +82,7 @@ func TestMergedPromptSharesOnlyVisibleDiscussion(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer task.Close()
-	for _, once := range []string{"最初问题", "最近补充", "完整引用正文", first.Text, second.Text, "已生效的结论"} {
+	for _, once := range []string{"最初问题", "最近补充", "完整引用正文", "请阅读接口.md", "补充接口", "已生效的结论"} {
 		if strings.Count(task.Prompt, once) != 1 {
 			t.Fatal("missing or duplicated text", once)
 		}
@@ -92,24 +92,32 @@ func TestMergedPromptSharesOnlyVisibleDiscussion(t *testing.T) {
 			t.Fatal("unexpected excerpt", hidden)
 		}
 	}
-	var data struct {
-		Questions []struct {
-			Source, Quote    string
-			Discussion       []string
-			KnowledgeIndexes []int
+	for _, want := range []string{"[问题1 source=121]", "[问题2 source=122]", "引用 问题1", "知识 接口 v2", "讨论", "来源 root"} {
+		if !strings.Contains(task.Prompt, want) {
+			t.Fatalf("missing %s in %s", want, task.Prompt)
 		}
-		Messages map[string]json.RawMessage
 	}
-	if err := json.Unmarshal([]byte(task.Prompt[strings.LastIndex(task.Prompt, "\n")+1:]), &data); err != nil {
+}
+
+func TestCompactScopes(t *testing.T) {
+	for _, tc := range []struct{ role, op, expected string }{{"human", "owner", "[本人]"}, {"human", "", "[只读]"}, {"bot", "", "[助手][只读]"}, {"human", "approved", "[本次已授权]"}} {
+		m := question()
+		m.Role = tc.role
+		m.Operation = tc.op
+		m.Text = "@助手 1"
+		p, err := Prepare(t.Context(), t.TempDir(), "助手", []wake.Message{m}, func(context.Context, string, json.RawMessage) (json.RawMessage, error) {
+			return json.RawMessage("{\"messages\":[],\"assistants\":[{\"role\":\"bot\",\"name\":\"助手\"},{\"role\":\"bot\",\"name\":\"其他\"}]}"), nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Prompt != "[群聊][甲]"+tc.expected+"\n1" {
+			t.Fatal(p.Prompt)
+		}
+		p.Close()
+	}
+	task, err := PrepareLocal(t.Context(), t.TempDir(), wake.Message{Text: "检查"}, nil)
+	if err != nil || task.Prompt != "[本机]\n检查" {
 		t.Fatal(err)
-	}
-	if len(data.Messages) != 3 || len(data.Questions) != 2 {
-		t.Fatal("wrong number of questions or shared messages")
-	}
-	for i, q := range data.Questions {
-		if q.Source != batch[i].Cursor || q.Quote != batch[i].ReplyTo || !slices.Equal(q.KnowledgeIndexes, []int{0}) ||
-			!slices.Equal(q.Discussion, [][]string{{"root", "recent"}, {"root", "direct"}}[i]) {
-			t.Fatal("mixed source boundaries", i)
-		}
 	}
 }

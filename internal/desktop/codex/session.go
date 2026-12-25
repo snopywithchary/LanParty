@@ -97,6 +97,9 @@ func (cfg Config) prepare(ctx context.Context, mode, id, name string, plan *Copy
 			return ErrSession
 		}
 		params := object{"cwd": cfg.CWD, "ephemeral": false}
+		if cfg.DeveloperInstructions != "" {
+			params["developerInstructions"] = cfg.DeveloperInstructions
+		}
 		if len(cfg.DynamicTools) > 0 {
 			params["dynamicTools"] = cfg.DynamicTools
 		}

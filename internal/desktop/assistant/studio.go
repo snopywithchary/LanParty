@@ -196,7 +196,7 @@ func (r *run) steer(ctx context.Context, rt *codex.Runtime, in request) (err err
 	}
 	text := add.task.Prompt
 	if m.Role != "local" {
-		text = "把下面的群问题与本轮原问题一并回答，只输出一个最终答复，仍用本轮工具关联回帖附件。\n" + text
+		text = "[追加 source=" + m.Cursor + "]\n" + text
 	}
 	return rt.Steer(ctx, text, func(id string) error {
 		if r.active == nil || r.active.Kind != target || r.active.TurnID != turn {

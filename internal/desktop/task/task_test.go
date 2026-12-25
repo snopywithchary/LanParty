@@ -131,12 +131,12 @@ func TestContextAndPagination(t *testing.T) {
 	}
 	defer task.Close()
 	page := task.Prompt
-	for _, expected := range []string{"接口工程", "旧知识", "旧引用", firstID, "接口.md", "get_group_messages", "get_discussion", "search_group_history"} {
+	for _, expected := range []string{"旧知识", "旧引用", firstID, "接口.md"} {
 		if !strings.Contains(page, expected) {
 			t.Fatal("missing inline context", expected)
 		}
 	}
-	for _, hidden := range []string{"private-user", "private-assistant", "未来资料", root, "../", "earlierCursor", `"recent"`} {
+	for _, hidden := range []string{"接口工程", "get_group_messages", "get_discussion", "search_group_history", "private-user", "private-assistant", "未来资料", root, "../", "earlierCursor", `"recent"`} {
 		if strings.Contains(page, hidden) {
 			t.Fatal("private or future context leaked")
 		}
@@ -315,17 +315,8 @@ func TestGroupedQuestionsKeepSameNameVersionsSeparate(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer task.Close()
-	var page struct {
-		Questions []struct {
-			MatchedFiles []wake.File
-			Source       string
-		}
-	}
-	data := task.Prompt[strings.LastIndex(task.Prompt, "\n")+1:]
-	if err = json.Unmarshal([]byte(data), &page); err != nil {
-		t.Fatal(err)
-	}
-	if len(page.Questions) != 2 || len(page.Questions[0].MatchedFiles) != 1 || len(page.Questions[1].MatchedFiles) != 1 || page.Questions[0].MatchedFiles[0].ID != firstID || page.Questions[1].MatchedFiles[0].ID != secondID || page.Questions[0].Source == page.Questions[1].Source || task.Dir != "" {
+	a, b, ok := strings.Cut(task.Prompt, "[问题2 source=123]")
+	if !ok || !strings.Contains(a, "source=121") || !strings.Contains(a, firstID) || !strings.Contains(b, secondID) || strings.Contains(a, secondID) || strings.Contains(b, firstID) || task.Dir != "" {
 		t.Fatal("confused same-name versions")
 	}
 	for _, id := range []string{firstID, secondID} {
