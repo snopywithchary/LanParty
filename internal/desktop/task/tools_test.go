@@ -104,7 +104,7 @@ func TestListAttachmentsForCitedMessage(t *testing.T) {
 	requests := 0
 	task, err := Prepare(ctx, t.TempDir(), "助手", batch, func(_ context.Context, op string, raw json.RawMessage) (json.RawMessage, error) {
 		if op == "context.get" {
-			return json.RawMessage(`{"messages":[],"reference":{"discussion":[{"id":"early"}],"evidence":[{"id":"misdirected"}],"knowledge":[{"sources":["future"]}]}}`), nil
+			return json.RawMessage(`{"messages":[],"reference":{"discussion":[{"id":"early"}],"evidence":[{"id":"hidden"}],"knowledge":[{"title":"接口","sources":["future","misdirected"]}]}}`), nil
 		}
 		var p struct {
 			Quote, Before string
@@ -127,7 +127,7 @@ func TestListAttachmentsForCitedMessage(t *testing.T) {
 	if requests != 0 {
 		t.Fatal("prefetched excerpts")
 	}
-	for _, id := range []string{"unlisted", "future", "misdirected"} {
+	for _, id := range []string{"unlisted", "hidden", "future", "misdirected"} {
 		args, _ := json.Marshal(map[string]string{"messageId": id})
 		if _, err := task.Tool(ctx, batch, listAttachments, args, nil); err == nil {
 			t.Fatal("accepted attachment outside visible reference", id)

@@ -81,7 +81,8 @@ async function bind(s, allowed, show = assistantWindow) {
   await form.locator('[name=name]').fill(s.bot);
   await form.locator('[name=project]').fill(s.bot + '项目');
   await form.locator('[name=responsibility]').fill('核对群里提交的测试请求');
-  assert.equal(await form.locator('[name=sessionMode], [name=thread], [data-do=threads]').count(), 0);
+  assert.equal(await form.locator('[name=sessionMode]').inputValue(), 'new');
+  assert.equal(await form.locator('#copy-session').isVisible(), false);
   assert.match(await form.locator('#source-tip').innerText(), /新建独立会话.*附件工具/);
   await form.locator('[name=root]').fill(s.cwd);
   assert.equal(await form.locator('[name=remember]').count(), 0);
@@ -104,11 +105,44 @@ async function bind(s, allowed, show = assistantWindow) {
     assert(elapsed > 20000, 'both mock CLI commands must complete after the normal click deadline');
     console.log('PASS connection probe returned without a turn after ' + Math.round(elapsed) + ' ms');
   }
+  if (s.copy) {
+    await form.locator('[name=sessionMode]').selectOption('copy');
+    await bindingAction(form, '[data-do=threads]');
+    const list = form.locator('#source-list');
+    assert.equal(await list.locator('option').count(), 2);
+    assert.doesNotMatch(await list.innerText(), /不应展示/);
+    await list.selectOption(s.source);
+    await bindingAction(form, '[data-do=preview]');
+    const preview = form.locator('#copy-pairs');
+    assert.match(await preview.innerText(), /复制 <示例>/);
+    assert.doesNotMatch(await preview.innerText(), /隐藏命令/);
+    await form.locator('#copy-confirm').check();
+    await preview.locator('input').last().uncheck();
+    assert.equal(await form.locator('#copy-confirm').isChecked(), false);
+    await form.locator('button.primary').click();
+    await form.locator('#bind-error').filter({ hasText: '确认' }).waitFor();
+    await form.locator('#copy-confirm').check();
+  }
   await assert.rejects(stat(s.dir), { code: 'ENOENT' });
   await bindingAction(form, 'button.primary', 95000);
   await form.waitFor({ state: 'hidden' });
   await bot(s, true);
   assert.ok((await stat(s.dir)).isDirectory());
+  if (s.copy) {
+    assert.deepEqual(JSON.parse(await readFile(join(s.dir, 'import.json'), 'utf8')), [
+      {
+        type: 'message',
+        role: 'user',
+        content: [{ type: 'input_text', text: '复制 <示例>' }],
+      },
+      {
+        type: 'message',
+        role: 'assistant',
+        content: [{ type: 'output_text', text: '已确认的答复' }],
+      },
+    ]);
+    console.log('PASS copied only the reviewed pair into an independent seven-tool session');
+  }
   await assert.rejects(stat(join(s.dir, 'turns.json')), { code: 'ENOENT' });
 }
 
@@ -123,7 +157,8 @@ async function rename(s, name) {
   const form = page.locator('#binding');
   await form.waitFor();
   await detectedCLI(form, s.exe);
-  assert.equal(await form.locator('[name=sessionMode], [name=thread]').count(), 0);
+  assert.equal(await form.locator('[name=sessionMode]').inputValue(), '');
+  assert.equal(await form.locator('[name=thread]').inputValue(), '');
   assert.equal(await form.locator('[name=root]').inputValue(), s.cwd);
   assert.match(await form.locator('#source-tip').innerText(), /已启用群历史查询和附件工具/);
   await form.locator('[name=name]').fill(name);

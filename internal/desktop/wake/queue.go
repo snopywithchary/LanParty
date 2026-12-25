@@ -160,6 +160,20 @@ func (q *Queue) Restore(held bool) error {
 	q.start()
 	return nil
 }
+
+// CancelIfIdle closes admission under the same lock used by group and local
+// submissions. Work accepted while a replacement session was being checked
+// must remain on this queue.
+func (q *Queue) CancelIfIdle() bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.busy || len(q.pending) != 0 || len(q.active) != 0 {
+		return false
+	}
+	q.cancel()
+	return true
+}
+
 func (q *Queue) Cancel() { q.cancel() }
 func (q *Queue) Wait() {
 	q.mu.Lock()

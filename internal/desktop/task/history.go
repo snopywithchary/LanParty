@@ -34,7 +34,7 @@ func historyTools() []map[string]any {
 			"inputSchema": obj{"type": "object", "properties": fields, "required": required, "additionalProperties": false}}
 	}
 	return []obj{
-		spec(getMessages, "读取本群提问前的消息，每页按时间正序。省略 cursor 从提问前开始，传 earlierCursor 可跳过已提供的近期消息。向前翻页。"),
+		spec(getMessages, "读取本群提问前的消息，每页按时间正序。首次省略 cursor 从提问前开始，使用 nextCursor 向前翻页。"),
 		spec(searchHistory, "在本群提问前的可见历史中按关键词搜索，最新匹配在前。向前翻页。"),
 		spec(getDiscussion, "从讨论起点正序读取当前问题所属讨论，直至该问题。若有 nextCursor 则继续向后读取。"),
 	}

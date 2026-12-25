@@ -129,11 +129,14 @@ await desktopTest('desktop-assistant', async (fixture) => {
   assert.equal((await history(a.client))[0].id, ordinary);
   const visitor = await connect(a.id, undefined, origin);
   await visitor.call('join', { name: '旁听者' });
+  a.copy = true;
   await bind(a, peer.state.uid);
   await post(visitor, '@' + a.bot + ' 未获授权的点名');
   await post(a.client, '无点名消息');
   await delay(220);
   await ask(a, 1);
+  assert.doesNotMatch(JSON.stringify(await turns(a)), /无点名消息|未获授权的点名|尚未设置助手也可以聊天/);
+  assert.doesNotMatch(JSON.stringify(await history(a.client)), /已确认的答复|不导入的答复/);
   await page
     .locator('#log .msg.assistant')
     .filter({ hasText: a.reply + ' #1' })

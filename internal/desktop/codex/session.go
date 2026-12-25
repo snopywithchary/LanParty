@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 var (
@@ -13,8 +14,7 @@ var (
 	ErrPrepareUnknown = errors.New("创建助手会话的结果不明，请在 Codex 核对，避免重复创建")
 )
 
-// Only these fields can leave the adapter. In particular, never return a
-// thread's preview as its title: it can contain a private message.
+// Never use a thread's preview as its title. It can contain a private message.
 type Thread struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -80,6 +80,10 @@ func (cfg Config) Prepare(ctx context.Context, mode, id, name string) (string, e
 	if cfg.CWD == "" {
 		return "", ErrProject
 	}
+	return cfg.prepare(ctx, mode, id, name, nil)
+}
+
+func (cfg Config) prepare(ctx context.Context, mode, id, name string, plan *CopyPlan) (string, error) {
 	var created string
 	err := cfg.withServer(ctx, func(call Call) error {
 		if mode == "managed" {
@@ -107,6 +111,15 @@ func (cfg Config) Prepare(ctx context.Context, mode, id, name string) (string, e
 			return ErrPrepareUnknown
 		}
 		created = result.Thread.ID
+		if plan != nil {
+			if strings.EqualFold(created, plan.source) {
+				return ErrPrepareUnknown
+			}
+			if err := plan.inject(ctx, call, created); err != nil {
+				// The new thread exists. Never bind it blank or retry an uncertain write.
+				return errors.Join(ErrPrepareUnknown, err)
+			}
+		}
 		// Naming is cosmetic and must never trigger another creation.
 		if name != "" {
 			_ = call(ctx, "thread/name/set", object{"threadId": created, "name": "同频 · " + name}, &struct{}{})

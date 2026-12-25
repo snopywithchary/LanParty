@@ -166,8 +166,17 @@ func TestIsolatedGroupTools(t *testing.T) {
 				registered++
 			}
 		}
-		n := int(step)
+		if step == 1 {
+			if registered != 0 {
+				t.Error("source unexpectedly has group tools")
+			}
+			return nil
+		}
+		n := int(step) - 1
 		if n == 1 || n > len(names)+1 {
+			if bytes.Count(responseBody, []byte("SYNTHETIC_SOURCE_QUESTION")) != 1 || bytes.Count(responseBody, []byte(`"LOCAL_1"`)) != 1 {
+				t.Error("missing or repeated imported question or answer after reopen")
+			}
 			t.Logf("request %d advertised %d group tools", n, registered)
 		}
 		if n <= len(names)+2 && registered != len(names) {
@@ -195,13 +204,37 @@ func TestIsolatedGroupTools(t *testing.T) {
 		}
 		return object{"type": "function_call", "id": fmt.Sprintf("fc_group_%d", n), "call_id": fmt.Sprintf("group_call_%d", n), "name": names[n-1], "arguments": args[n-1], "status": "completed"}
 	})
-	cfg.DynamicTools = specs
 	ctx, cancel := context.WithTimeout(t.Context(), 110*time.Second)
 	defer cancel()
-	thread, err := cfg.Prepare(ctx, "new", "", "本地群工具")
+	source, err := cfg.Prepare(ctx, "new", "", "本机来源")
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Keep a writer on the source throughout the copy. No source turn may
+	// be launched or interrupted by the picker or injection.
+	owner := NewRuntime(cfg, nil)
+	defer owner.Close()
+	if _, err := owner.Ask(ctx, source, "SYNTHETIC_SOURCE_QUESTION", Options{Settings: Settings{Sandbox: "readOnly", Reviewer: "user"}}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := cfg.Sources(ctx, "")
+	if err != nil || !slices.ContainsFunc(list.Threads, func(s Thread) bool { return s.ID == source }) {
+		t.Fatal("missing source in same-project picker", err)
+	}
+	cfg.DynamicTools = specs
+	view, err := cfg.PreviewCopy(ctx, source)
+	if err != nil || len(view.Pairs) != 1 || view.Pairs[0].Question != "SYNTHETIC_SOURCE_QUESTION" || view.Pairs[0].Answer != "LOCAL_1" {
+		t.Fatal("missing preview of completed answer", err)
+	}
+	plan, err := cfg.PlanCopy(ctx, source, []string{view.Pairs[0].Key})
+	if err != nil {
+		t.Fatal(err)
+	}
+	thread, err := plan.Prepare(ctx, "new", "", "本地群工具")
+	if err != nil || thread == source || calls.Load() != 1 {
+		t.Fatalf("copy failed, provider requests=%d, err=%v", calls.Load(), err)
+	}
+	t.Log("copied reviewed question and answer to an independent thread without a model turn")
 	ask := func(id string) {
 		t.Helper()
 		rt := NewRuntime(cfg, nil)
@@ -223,11 +256,15 @@ func TestIsolatedGroupTools(t *testing.T) {
 		}
 	}
 	ask(thread)
-	if int(serial.Load()) != len(names) || int(calls.Load()) != len(names)+1 {
+	if int(serial.Load()) != len(names) || int(calls.Load()) != len(names)+2 {
 		t.Fatal("missing group tool requests", serial.Load(), calls.Load())
 	}
 	// A second runtime must still have all seven tools after reopening.
 	ask(thread)
+	after, err := cfg.PreviewCopy(ctx, source)
+	if err != nil || !slices.Equal(view.Pairs, after.Pairs) {
+		t.Error("source changed after copy", err)
+	}
 }
 
 func TestIsolatedAppServer(t *testing.T) {

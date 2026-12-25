@@ -15,7 +15,7 @@ import (
 
 type object = map[string]any
 type session struct {
-	Branch, Cwd, Reply string
+	Source, Branch, Cwd, Reply string
 }
 type fixture struct {
 	Tag      string
@@ -35,7 +35,7 @@ type request struct {
 		TurnID, ExpectedTurnID, Model, Effort, ApprovalsReviewer string
 		SandboxPolicy                                            struct{ Type string }
 		ThreadID, ClientUserMessageID                            string
-		Input                                                    []object
+		Input, Items                                             []object
 	}
 }
 
@@ -107,10 +107,33 @@ func (f fixture) call(dir string, req request, d *dialog) (object, object) {
 	switch req.Method {
 	case "initialize":
 		return object{"userAgent": "codex_cli_rs/0.180.0"}, nil
+	case "thread/list":
+		var data []object
+		for _, s := range f.Sessions {
+			data = append(data, object{"id": s.Source, "cwd": s.Cwd, "name": "项目需求", "preview": "不应展示的原会话正文"})
+		}
+		return object{"data": data}, nil
 	case "model/list":
 		return object{"data": []object{{"model": "fixture", "displayName": "联调模型", "isDefault": true, "supportedReasoningEfforts": []object{{"reasoningEffort": "low"}, {"reasoningEffort": "high"}}}}}, nil
 	}
 	for i, s := range f.Sessions {
+		if p.ThreadID != "" && p.ThreadID == s.Source {
+			switch req.Method {
+			case "thread/read":
+				return object{"thread": object{"id": s.Source, "cwd": s.Cwd}}, nil
+			case "thread/turns/list":
+				turn := func(id, question, answer string) object {
+					return object{"id": id, "status": "completed", "items": []object{
+						{"type": "userMessage", "content": []object{{"type": "text", "text": question}}},
+						{"type": "commandExecution", "command": "隐藏命令"},
+						{"type": "agentMessage", "phase": "final_answer", "text": answer},
+					}}
+				}
+				return object{"data": []object{turn("b", "不选这个问题", "不导入的答复"), turn("a", "复制 <示例>", "已确认的答复")}}, nil
+			default:
+				return fail(-32602, "source must be read only")
+			}
+		}
 		create := req.Method == "thread/start" && p.ThreadID == "" && strings.EqualFold(filepath.Clean(p.CWD), filepath.Clean(s.Cwd))
 		if !create && p.ThreadID != s.Branch {
 			continue
@@ -142,6 +165,20 @@ func (f fixture) call(dir string, req request, d *dialog) (object, object) {
 			return thread(s.Branch), nil
 		}
 		switch req.Method {
+		case "thread/inject_items":
+			data, err := json.Marshal(p.Items)
+			if err != nil || len(p.Items) != 2 || p.Items[0]["role"] != "user" || p.Items[1]["role"] != "assistant" {
+				return fail(-32602, "invalid copy selection")
+			}
+			file, err := os.OpenFile(filepath.Join(base, "import.json"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+			if err != nil {
+				return fail(-32602, "duplicate import")
+			}
+			_, err = file.Write(data)
+			if file.Close() != nil || err != nil {
+				return fail(-32603, "write import")
+			}
+			return object{}, nil
 		case "thread/queue/list":
 			return object{"data": []object{}, "nextCursor": nil}, nil
 		case "thread/name/set":

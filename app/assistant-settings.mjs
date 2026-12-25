@@ -26,9 +26,10 @@ export async function configure({ dialog, call, group, status, models, onSave })
   for (const m of group.members || []) if (m.role === 'human') members.set(m.uid, m.name);
   const everyone = cfg?.allMembers ?? true;
   const locked = status && (status.queued || status.pending || status.state === 'busy');
-  const sessionTip = cfg?.groupTools
-    ? '此助手已启用群历史查询和附件工具。更换项目目录会新建独立会话。'
-    : '同频会在项目目录新建独立会话，启用群历史查询和附件工具。原会话不会被修改，也不会带入原对话。';
+  const canKeep = cfg?.groupTools && cfg.thread;
+  const sessionTip = canKeep
+    ? '已启用群历史查询和附件工具。更换目录或会话后，原会话仍保留在 Codex 中。'
+    : '同频将新建独立会话，启用群历史查询和附件工具。';
   dialog.className = 'wide';
   dialog.innerHTML = `<header><h2>${cfg ? '助手设置' : '创建项目助手'}</h2>${button('close', '', 'X', 'tiny', '', '关闭')}</header>
  <form id="binding">
@@ -41,7 +42,22 @@ export async function configure({ dialog, call, group, status, models, onSave })
  <div class="config-panel">
  <label for="root">项目目录</label>
  <input name="root" id="root" required value="${h(cfg?.root)}" placeholder="项目绝对路径" ${locked ? 'readonly' : ''}>
- <small id="source-tip">${locked ? '有未完成的任务，暂时不能更换项目目录。' : sessionTip} 同一目录中运行多个助手时，可能同时修改相同文件。</small>
+ <label for="session-mode">会话来源</label>
+ <select id="session-mode" name="sessionMode" ${locked ? 'disabled' : ''}>
+   ${canKeep ? '<option value="">沿用当前会话</option>' : ''}
+   <option value="new">新建空白会话</option>
+   <option value="copy">复制已有会话</option>
+ </select>
+ <small id="source-tip">${locked ? '有未完成的任务，暂时不能更换目录或会话。' : sessionTip} 同一目录的多个助手可能同时修改相同文件。</small>
+ <section id="copy-session" hidden>
+   <div class="inline"><select id="source-list" aria-label="同一项目的会话"><option value="">选择本机已有会话</option></select>
+   ${button('threads', '读取会话', '', 'secondary')}${button('moreThreads', '更多', '', 'secondary', 'hidden')}</div>
+   <div class="inline"><input name="thread" disabled aria-label="原会话 ID" placeholder="也可粘贴 Codex 会话 ID 或链接" autocomplete="off">${button('preview', '预览问答', '', 'secondary')}</div>
+   <small>只读取同一项目已完成的文字问答。复制后独立运行，原会话保持不变。导入内容会作为模型上下文使用，不显示在新会话的历史列表中。</small>
+   <div id="copy-summary" role="status"></div>
+   <div id="copy-pairs" hidden></div>
+   <label class="tick" hidden><input type="checkbox" id="copy-confirm">我已核对所选内容，允许用于本助手后续的本机和群聊任务。</label>
+ </section>
  <div id="cli-status" role="status" data-state="checking">正在检测本机 Codex CLI…</div>
  <details id="cli-config"><summary>指定 Codex CLI</summary><div class="inline"><input name="exe" aria-label="CLI 路径" placeholder="留空自动查找" value="${h(cfg?.exe)}">${button('check', '重新检测', '', 'secondary')}</div></details>
  </div>
@@ -75,8 +91,74 @@ export async function configure({ dialog, call, group, status, models, onSave })
     const options = Object.fromEntries(new FormData(form));
     $('.config-options').innerHTML = selectors({ ...options, effort: '' }, models);
   };
+  const picker = $('#source-list'),
+    preview = $('#copy-pairs'),
+    consent = $('#copy-confirm'),
+    more = $('[data-do=moreThreads]');
+  let cursor = '',
+    generation = 0;
+  function resetPreview() {
+    generation++;
+    preview.replaceChildren();
+    $('#copy-summary').textContent = '';
+    preview.hidden = consent.parentElement.hidden = true;
+    consent.checked = false;
+  }
+  function resetSources() {
+    resetPreview();
+    cursor = '';
+    more.hidden = true;
+    picker.options.length = 1;
+    picker.value = el.thread.value = '';
+    const copying = el.sessionMode.value === 'copy';
+    $('#copy-session').hidden = el.thread.disabled = !copying;
+  }
+  el.sessionMode.onchange = el.exe.oninput = resetSources;
+  el.root.oninput = () => {
+    if (canKeep) {
+      const keep = el.sessionMode.options[0];
+      keep.disabled = el.root.value.trim() !== cfg.root;
+      if (keep.disabled && el.sessionMode.value === '') el.sessionMode.value = 'new';
+    }
+    resetSources();
+  };
+  picker.onchange = () => {
+    el.thread.value = picker.value;
+    resetPreview();
+  };
+  el.thread.oninput = () => {
+    picker.value = '';
+    resetPreview();
+  };
+  preview.onchange = () => {
+    consent.checked = false;
+  };
+  dialog.addEventListener('close', resetPreview, { once: true });
+  function showPreview({ pairs, skipped, limited }) {
+    $('#copy-summary').textContent = [
+      pairs.length ? '选择要复制的问答（' + pairs.length + ' 轮可选）' : '没有可复制的完整问答。',
+      skipped ? '已跳过 ' + skipped + ' 轮未完成、缺少正文、过长或含敏感内容的对话。' : '',
+      limited ? '仅预览最近 100 轮内、合计不超过 128 KiB 的完整问答。' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    preview.innerHTML = pairs
+      .map(
+        ({ key, question, answer }) =>
+          `<label><input type="checkbox" value="${h(key)}" checked><span><b>提问</b>${h(question)}<b>答复</b>${h(answer)}</span></label>`,
+      )
+      .join('');
+    preview.hidden = consent.parentElement.hidden = !pairs.length;
+  }
   const data = () => ({
     ...Object.fromEntries(new FormData(form)),
+    ...(el.sessionMode.value === 'copy' && !el.sessionMode.disabled
+      ? {
+          thread: el.thread.value.trim().replace(/^codex:\/\/threads\//i, ''),
+          copyConfirmed: consent.checked,
+          copyKeys: [...preview.querySelectorAll('input:checked')].map((input) => input.value),
+        }
+      : {}),
     enabled: !!el.enabled?.checked,
     reviewedLegacy: !!el.reviewedLegacy?.checked,
     allowed: [...form.querySelectorAll('[name=allowed]:checked')].map((x) => x.value),
@@ -87,7 +169,10 @@ export async function configure({ dialog, call, group, status, models, onSave })
   async function detect() {
     cli.dataset.state = 'checking';
     try {
-      const info = await call('check', { exe: el.exe.value.trim(), root: el.root.value.trim() });
+      const info = await call('check', {
+        exe: el.exe.value.trim(),
+        root: el.root.value.trim(),
+      });
       if (!live()) return;
       cli.dataset.state = 'ready';
       cli.textContent = [info.version, info.source, info.path].filter(Boolean).join(' · ');
@@ -106,6 +191,29 @@ export async function configure({ dialog, call, group, status, models, onSave })
     ok.textContent = problem.textContent = '';
     try {
       if (op === 'check') return await detect();
+      if (op === 'threads' || op === 'moreThreads') {
+        const revision = generation;
+        const page = await call('threads', {
+          root: values.root,
+          exe: values.exe,
+          cursor: op === 'threads' ? '' : cursor,
+        });
+        if (!live() || generation !== revision) return;
+        if (op === 'threads') resetSources();
+        for (const { name, id } of page.data) picker.add(new Option((name || '未命名会话') + ' · ' + id, id));
+        cursor = page.nextCursor;
+        more.hidden = !cursor;
+        if (picker.options.length === 1) ok.textContent = '本页没有匹配的会话，可直接粘贴会话 ID。';
+        return;
+      }
+      if (op === 'preview') {
+        resetPreview();
+        if (!values.thread) throw Error('请先选择或粘贴原会话 ID。');
+        const revision = generation;
+        const result = await call('copyPreview', values);
+        if (live() && generation === revision) showPreview(result);
+        return;
+      }
       if (op === 'probe') {
         ok.textContent = await call('testSession', values);
         return;
@@ -128,6 +236,8 @@ export async function configure({ dialog, call, group, status, models, onSave })
       }
       if (op === 'save') {
         if (!values.allMembers && !values.allowed.length) throw Error('请至少选择一位可以点名的成员。');
+        if (values.sessionMode === 'copy' && (!values.copyKeys.length || !values.copyConfirmed))
+          throw Error('请先预览、选择并确认需要复制的问答。');
         await call(cfg ? 'enable' : 'create', values);
         dialog.close();
         await onSave(false);

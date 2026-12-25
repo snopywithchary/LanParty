@@ -164,7 +164,8 @@ await desktopTest('desktop-live', async ({ root, env }) => {
       const form = studio.locator('#binding');
       await studio.locator('#cli-status[data-state=ready]').waitFor({ timeout: 80000 });
       await form.locator('[name=name]').fill(name);
-      assert.equal(await form.locator('[name=thread], [name=sessionMode]').count(), 0);
+      assert.equal(await form.locator('[name=sessionMode]').inputValue(), 'new');
+      assert.equal(await form.locator('#copy-session').isVisible(), false);
       await form.locator('[name=root]').fill(cwd);
       assert.equal(await form.locator('[name=enabled]').isChecked(), true);
       await form.locator('button.primary').click();

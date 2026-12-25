@@ -109,7 +109,7 @@ func TestContextAndPagination(t *testing.T) {
 			}
 			return json.Marshal(history{Messages: []wake.Message{old, future}, Quote: &old, Matches: []wake.Message{{From: "乙", Files: []wake.File{file}}}, Next: "120",
 				Assistants: []wake.Member{{Name: "资料助手", UID: "private-assistant", Role: "bot", Project: "接口工程"}},
-				Reference:  json.RawMessage(`{"knowledge":[{"version":1,"text":"旧知识"}],"summary":{"actions":[]}}`)})
+				Reference:  references{Knowledge: []knowledge{{Title: "接口", Version: 1, Text: "旧知识"}}}})
 		case "fileGet":
 			if d.ID != firstID || d.Index != fetched {
 				t.Fatal("wrong attachment")
@@ -131,12 +131,12 @@ func TestContextAndPagination(t *testing.T) {
 	}
 	defer task.Close()
 	page := task.Prompt
-	for _, expected := range []string{"接口工程", "旧知识", "旧引用", firstID, "接口.md", "get_group_messages", "get_discussion", "search_group_history", `"earlierCursor":"120"`} {
+	for _, expected := range []string{"接口工程", "旧知识", "旧引用", firstID, "接口.md", "get_group_messages", "get_discussion", "search_group_history"} {
 		if !strings.Contains(page, expected) {
 			t.Fatal("missing inline context", expected)
 		}
 	}
-	for _, hidden := range []string{"private-user", "private-assistant", "未来资料", root, "../"} {
+	for _, hidden := range []string{"private-user", "private-assistant", "未来资料", root, "../", "earlierCursor", `"recent"`} {
 		if strings.Contains(page, hidden) {
 			t.Fatal("private or future context leaked")
 		}

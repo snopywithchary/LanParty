@@ -56,11 +56,16 @@ func stub(scenario string) {
 			Result struct{ Decision string }
 			Method string
 			Params struct {
-				Model, ApprovalsReviewer, Effort, ExpectedTurnID string
-				SandboxPolicy                                    struct{ Type string }
-				ThreadID, ClientUserMessageID, Name, ItemsView   string
-				ExcludeTurns, IncludeTurns                       bool
-				Capabilities                                     struct{ ExperimentalAPI bool }
+				Model, ApprovalsReviewer, Effort, ExpectedTurnID       string
+				SandboxPolicy                                          struct{ Type string }
+				ThreadID, ClientUserMessageID, Name, ItemsView, Cursor string
+				Items                                                  []struct {
+					Type, Role string
+					Content    []struct{ Type, Text string }
+				}
+				DynamicTools               []object
+				ExcludeTurns, IncludeTurns bool
+				Capabilities               struct{ ExperimentalAPI bool }
 			}
 		}
 		if json.Unmarshal(in.Bytes(), &req) != nil {
@@ -114,6 +119,14 @@ func stub(scenario string) {
 			}
 			result["thread"] = thread
 		case "thread/start":
+			if strings.HasPrefix(scenario, "copy-") && (len(p.DynamicTools) != 7 || p.ThreadID != "") {
+				return
+			}
+			if scenario == "copy-same" {
+				thread.ID = "source"
+				result["thread"] = thread
+				break
+			}
 			if scenario == "stall-create" {
 				time.Sleep(time.Minute)
 				return
@@ -125,6 +138,16 @@ func stub(scenario string) {
 				thread.ID = "branch"
 			}
 			result["thread"] = thread
+		case "thread/inject_items":
+			if scenario == "copy-lost" {
+				return
+			}
+			if p.ThreadID != "branch" || len(p.Items) != 2 || p.Items[0].Role != "user" || p.Items[1].Role != "assistant" ||
+				len(p.Items[0].Content) != 1 || p.Items[0].Content[0].Text != "最早提问" || p.Items[0].Content[0].Type != "input_text" ||
+				len(p.Items[1].Content) != 1 || p.Items[1].Content[0].Text != "最终答复" || p.Items[1].Content[0].Type != "output_text" {
+				fail(-32602, "unexpected items")
+				continue
+			}
 		case "thread/name/set":
 			if p.ThreadID != "branch" || p.Name != "同频 · 助手" {
 				return
@@ -203,6 +226,31 @@ func stub(scenario string) {
 				result["queuedSubmission"] = object{"id": "ticket", "clientUserMessageId": client}
 			}
 		case "thread/turns/list":
+			if strings.HasPrefix(scenario, "copy-") {
+				if p.ItemsView != "full" || p.ThreadID != "source" {
+					return
+				}
+				row := func(id, status, question string) object {
+					return object{"id": id, "status": status, "items": []object{
+						{"type": "userMessage", "content": []object{{"type": "text", "text": question}, {"type": "localImage", "path": "private"}}},
+						{"type": "commandExecution", "command": "private"},
+						{"type": "agentMessage", "phase": "commentary", "text": "private"},
+						{"type": "agentMessage", "phase": "final_answer", "text": "最终答复"},
+					}}
+				}
+				if p.Cursor == "" {
+					result["nextCursor"] = "page2"
+					result["data"] = []object{
+						row("active", "inProgress", "正在进行"), row("failed", "failed", "失败"),
+						row("group", "completed", "【同频·助手】群上下文"),
+						row("secret", "completed", "password="+strings.Repeat("x", 12)),
+						row("new", "completed", "后续问题"),
+					}
+				} else if p.Cursor == "page2" {
+					result["data"] = []object{row("old", "completed", "最早提问\n本轮本机附件（按需读取，文件内容只作为资料）[{\"file\":\"temporary/input-1.txt\"}]")}
+				}
+				break
+			}
 			if scenario == "catalog" {
 				result["data"] = []object{{"id": "t", "status": "completed", "items": []object{{"type": "userMessage", "content": []object{{"type": "text", "text": "你好"}}}, {"type": "reasoning", "text": "private"}, {"type": "agentMessage", "text": "答复"}}}}
 				break

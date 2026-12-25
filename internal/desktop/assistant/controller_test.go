@@ -413,6 +413,16 @@ func TestCreateIntentAndManagedGuard(t *testing.T) {
 			t.Fatal("accepted a supplied source thread", mode)
 		}
 	}
+	in.SessionMode = "copy"
+	if _, err := c.selection(in); err == nil {
+		t.Fatal("accepted an unreviewed source")
+	}
+	in.CopyConfirmed, in.CopyKeys = true, []string{"reviewed"}
+	got, err = c.selection(in)
+	if err != nil || got.Managed || got.Thread != "" || got.Source != "" || got.Mode != "new" {
+		t.Fatal("copy must only create a new binding", err)
+	}
+	in.CopyConfirmed, in.CopyKeys = false, nil
 	in.Thread, in.SessionMode = "", "fork"
 	if _, err := c.selection(in); err == nil {
 		t.Fatal("accepted fork")

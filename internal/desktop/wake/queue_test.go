@@ -52,6 +52,25 @@ func finish(t *testing.T, q *Queue) {
 	}
 }
 
+func TestCancelIfIdleAtSessionSwitch(t *testing.T) {
+	q := New(t.Context(), testConfig(t))
+	q.Hold(true)
+	if !q.Accept(question("first", user), true) || q.CancelIfIdle() {
+		t.Fatal("switch discarded a newly queued question")
+	}
+	if !q.Accept(question("second", user), true) {
+		t.Fatal("blocked switch should keep old queue live")
+	}
+	q.Hold(false)
+	finish(t, q)
+	if !q.CancelIfIdle() || q.Accept(question("late", user), true) {
+		t.Fatal("old queue still accepting group work")
+	}
+	if err := q.Local(Message{ID: "local", Role: "local", Text: "late"}, nil); !errors.Is(err, context.Canceled) {
+		t.Fatal("old queue still accepting local work", err)
+	}
+}
+
 func TestEligible(t *testing.T) {
 	cfg := testConfig(t)
 	check := func(m Message, want bool) {

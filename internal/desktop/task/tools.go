@@ -96,26 +96,6 @@ func (t *Task) remember(m wake.Message) []wake.File {
 	return files
 }
 
-// Discussion excerpts and supporting evidence may point outside the recent
-// window. Only server-supplied references can trigger a lazy message lookup.
-func (t *Task) noteReferences(raw json.RawMessage, before string) {
-	var refs struct {
-		Discussion, Evidence []struct{ ID string }
-		Knowledge            []struct{ Sources []string }
-	}
-	if len(raw) == 0 || json.Unmarshal(raw, &refs) != nil {
-		return
-	}
-	for _, item := range append(refs.Discussion, refs.Evidence...) {
-		t.references[item.ID] = before
-	}
-	for _, item := range refs.Knowledge {
-		for _, id := range item.Sources {
-			t.references[id] = before
-		}
-	}
-}
-
 func (t *Task) messageFiles(ctx context.Context, id string) ([]wake.File, error) {
 	t.mu.Lock()
 	files, known := t.messages[id]

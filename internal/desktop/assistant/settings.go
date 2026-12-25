@@ -34,6 +34,8 @@ type request struct {
 	Allowed                                      []string
 	Remember                                     bool
 	ReviewedLegacy                               bool
+	CopyConfirmed                                bool
+	CopyKeys                                     []string
 }
 
 var threadToken = regexp.MustCompile("(?i)[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}")
@@ -80,7 +82,7 @@ func (c *Controller) inspect(op string, in request) (any, error) {
 	defer cancel()
 	root := strings.TrimSpace(in.Root)
 	var err error
-	if op == "testSession" {
+	if op != "check" {
 		root, err = project(root)
 		if err != nil {
 			return nil, err
@@ -90,11 +92,27 @@ func (c *Controller) inspect(op string, in request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	model := codex.Config{Exe: info.Path}
+	model := codex.Config{Exe: info.Path, CWD: root}
 	switch op {
 	case "check":
-		return info, model.Check(ctx, "")
+		return info, (codex.Config{Exe: info.Path}).Check(ctx, "")
+	case "threads":
+		return model.Sources(ctx, in.Cursor)
+	case "copyPreview":
+		if !validSource(in) {
+			return nil, invalid
+		}
+		return model.PreviewCopy(ctx, in.Thread)
 	case "testSession":
+		if in.SessionMode == "copy" {
+			if !validSource(in) {
+				return nil, errors.New("请先选择要复制的会话。")
+			}
+			if err = model.Check(ctx, in.Thread); err != nil {
+				return nil, err
+			}
+			return "已核对原会话和项目目录。未创建会话或投递消息。", nil
+		}
 		if err = model.Check(ctx, ""); err != nil {
 			return nil, err
 		}
@@ -130,7 +148,7 @@ func (c *Controller) Execute(op string, data json.RawMessage) (any, error) {
 		return c.control(op, input)
 	case "history", "models":
 		return c.catalog(op, input)
-	case "check", "testSession":
+	case "check", "testSession", "threads", "copyPreview":
 		return c.inspect(op, input)
 	}
 	if op == "disable" || op == "delete" {
@@ -217,6 +235,10 @@ func (c *Controller) remove() error {
 	return nil
 }
 
+func validSource(in request) bool {
+	return in.SessionMode == "copy" && len(in.Thread) == 36 && threadToken.MatchString(in.Thread)
+}
+
 func (c *Controller) selection(in request) (binding.Config, error) {
 	cfg := binding.Config{
 		ID: c.hooks.ID, Disabled: in.Disabled, Model: in.Model, Effort: in.Effort, Reviewer: in.Reviewer, Sandbox: in.Sandbox,
@@ -224,9 +246,17 @@ func (c *Controller) selection(in request) (binding.Config, error) {
 		Root: strings.TrimSpace(in.Root), Exe: strings.Trim(strings.TrimSpace(in.Exe), "\""),
 		Project: strings.TrimSpace(in.Project), Responsibility: strings.TrimSpace(in.Responsibility), AllMembers: in.AllMembers,
 	}
-	// A form can choose a project, never a source thread. Only a tool-enabled
-	// session already saved for this assistant may survive a settings edit.
-	if in.Thread != "" || (in.SessionMode != "" && in.SessionMode != "new") {
+	// A source is read-only, never a candidate for the managed binding.
+	switch in.SessionMode {
+	case "copy":
+		if !validSource(in) || !in.CopyConfirmed || len(in.CopyKeys) == 0 {
+			return cfg, errors.New("请先预览并确认要复制的问答。")
+		}
+	case "", "new":
+		if in.Thread != "" || in.CopyConfirmed || len(in.CopyKeys) != 0 {
+			return cfg, invalid
+		}
+	default:
 		return cfg, invalid
 	}
 	if prev := c.saved.Config; prev != nil && prev.GroupTools && prev.Managed &&
@@ -286,6 +316,8 @@ func (c *Controller) openModel(ctx context.Context, cfg *binding.Config) (codex.
 	return codex.Config{Exe: info.Path, CWD: root, DynamicTools: task.GroupTools()}, nil
 }
 
+var errSessionBusy = errors.New("请先处理执行中、待核对和排队的任务，再更换助手会话或目录。")
+
 func (c *Controller) enable(conn *connection, in request) error {
 	cfg, err := c.selection(in)
 	if err != nil {
@@ -300,7 +332,7 @@ func (c *Controller) enable(conn *connection, in request) error {
 		}
 		st := c.snapshot()
 		if st.Queued > 0 || st.Pending > 0 || st.State == "busy" || c.current != nil && c.current.queue.Busy() {
-			return errors.New("请先处理执行中、待核对和排队的任务，再更换助手会话或目录。")
+			return errSessionBusy
 		}
 		if same {
 			cfg.Version = prev.Version
@@ -312,7 +344,13 @@ func (c *Controller) enable(conn *connection, in request) error {
 	if err != nil {
 		return err
 	}
-	if cfg.Managed {
+	var session preparer = model
+	if in.SessionMode == "copy" {
+		session, err = model.PlanCopy(ctx, in.Thread, in.CopyKeys)
+		if err != nil {
+			return err
+		}
+	} else if cfg.Managed {
 		if _, err = model.Prepare(ctx, cfg.Mode, cfg.Thread, cfg.Name); err != nil {
 			return err
 		}
@@ -320,9 +358,14 @@ func (c *Controller) enable(conn *connection, in request) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
+	// Preview verification may span multiple RPCs. Close the old queue only
+	// if no new work arrived in the meantime.
+	if r := c.current; r != nil && (c.snapshot().Pending > 0 || !r.queue.CancelIfIdle()) {
+		return errSessionBusy
+	}
 	c.stop(true)
 	c.update(func(s *Status) { *s = Status{State: "starting", Name: cfg.Name, Detail: "正在准备项目助手…"} })
-	if err := c.saveSession(ctx, model, &cfg); err != nil {
+	if err := c.saveSession(ctx, session, &cfg); err != nil {
 		return err
 	}
 	if cfg.Disabled {

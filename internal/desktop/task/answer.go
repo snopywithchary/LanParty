@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
+	"tongpin.local/lan/internal/desktop/privacy"
 	"tongpin.local/lan/internal/desktop/wake"
 )
 
@@ -27,7 +28,7 @@ var (
 	errAnswer   = errors.New("回复为空、过长、格式异常或疑似含凭据，已拦截。")
 	errFile     = errors.New("请仅附上本次任务目录中新建的普通文件。")
 	errGroup    = errors.New("助手分组结果无效。")
-	sensitive   = regexp.MustCompile(`(?i)-----BEGIN [A-Z ]*PRIVATE KEY-----|#(?:k|join|local)=|[\w-]{43}\.[\w-]{22}|(?:sk-|ghp_|github_pat_)[\w-]{12,}|bearer\s+\S{10,}|(?:api[_-]?key|password|token)["']?\s*[:=]\s*["']?[^\s"']{8,}`)
+	sensitive   = privacy.Credential
 	invalidName = regexp.MustCompile(`(?i)[\x00-\x1f\x7f/\\<>:"|?*\x{202a}-\x{202e}\x{2066}-\x{2069}]|^(?:\.|(?:image|input)-\d+\.|(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$))`)
 )
 
