@@ -125,3 +125,125 @@ func TestLocalReviewEvent(t *testing.T) {
 		}
 	}
 }
+
+func TestQueuedGroupApproval(t *testing.T) {
+	cfg := server(t, "queued-approval")
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	events := make(chan Event, 8)
+	rt := NewRuntime(cfg, func(e Event) { events <- e })
+	defer func() { cancel(); rt.Close() }()
+	done := make(chan error, 1)
+	var ref TurnRef
+	go func() {
+		got, err := rt.Ask(ctx, "branch", "群任务", Options{GroupTurn: "group-a", Interval: 20 * time.Millisecond, Save: func(v TurnRef) error { ref = v; return nil }})
+		if err == nil && got.Text != "公开回复" {
+			err = ErrFinal
+		}
+		done <- err
+	}()
+	var key string
+	for {
+		select {
+		case <-ctx.Done():
+			t.Fatal("queued request timed out")
+		case e := <-events:
+			if e.Kind != "approval" {
+				continue
+			}
+			if key != "" || !ref.Queued || ref.TurnID != "turn-a" || rt.DirectTurn() != "" ||
+				!rt.CanRespondToGroup("group-a", e.ID) || rt.CanRespondToGroup("other", e.ID) {
+				t.Fatal("missing, repeated or misrouted request")
+			}
+			key = e.ID
+			if !errors.Is(rt.InterruptTurn(ctx, ref.TurnID), ErrInactive) || !errors.Is(rt.Steer(ctx, "test", nil), ErrInactive) {
+				t.Fatal("a queued approval granted turn control")
+			}
+			if rt.Respond(ctx, key, "acceptForSession", nil) == nil {
+				t.Fatal("unsupported choice")
+			}
+			if err := rt.Respond(ctx, key, "accept", nil); err != nil {
+				t.Fatal(err)
+			}
+			if rt.CanRespondToGroup("group-a", key) || rt.Respond(ctx, key, "accept", nil) == nil {
+				t.Fatal("answered twice")
+			}
+		case err := <-done:
+			if err != nil || key == "" {
+				t.Fatal("missing approval or result", err)
+			}
+			if trace := methods(t, cfg); strings.Count(trace, "thread/queue/add") != 1 || strings.Contains(trace, "turn/start") {
+				t.Fatal(trace)
+			}
+			return
+		}
+	}
+}
+
+func TestQueuedApprovalScopeAndExpiry(t *testing.T) {
+	c := &connection{writes: make(chan outgoing), done: make(chan struct{})}
+	var events []Event
+	rt := NewRuntime(Config{}, func(e Event) { events = append(events, e) })
+	rt.conn = c
+	op := &operation{thread: "thread", prompts: map[string]interaction{}}
+	rt.op = op
+	ask := frame{Method: "item/permissions/requestApproval", ID: []byte("12"), Params: []byte(`{"threadId":"thread","turnId":"t","permissions":{}}`)}
+	resolved := frame{Method: "serverRequest/resolved", Params: []byte(`{"threadId":"thread","requestId":12}`)}
+	if rt.receive(c, ask) {
+		t.Fatal("private queue accepted group approval")
+	}
+	op.groupTurn = "group"
+	if rt.receive(&connection{}, ask) {
+		t.Fatal("wrong connection")
+	}
+	for _, f := range []frame{
+		{Method: ask.Method, Params: ask.Params},
+		{Method: ask.Method, ID: []byte("null"), Params: ask.Params},
+		{Method: ask.Method, ID: ask.ID, Params: []byte(`{"threadId":"other","turnId":"t"}`)},
+		{Method: "item/tool/requestUserInput", ID: ask.ID, Params: ask.Params},
+		{Method: "item/tool/call", ID: ask.ID, Params: ask.Params},
+	} {
+		if rt.receive(c, f) {
+			t.Fatal("unexpected callback", f.Method)
+		}
+	}
+	rt.receive(c, ask)
+	rt.receive(c, resolved)
+	Options{runtime: rt, op: op}.bind("t")
+	rt.receive(c, ask)
+	if len(events) != 0 {
+		t.Fatal("revived an already resolved approval")
+	}
+	ask.ID = []byte("13")
+	rt.receive(c, ask)
+	rt.receive(c, ask)
+	if len(events) != 1 || !rt.CanRespondToGroup("group", events[0].ID) {
+		t.Fatal("not exactly one card")
+	}
+	resolved.Params = []byte(`{"threadId":"thread","requestId":13}`)
+	rt.receive(c, resolved)
+	rt.receive(c, ask)
+	if len(events) != 2 || events[1].Kind != "resolved" || rt.Respond(t.Context(), events[0].ID, "decline", nil) == nil {
+		t.Fatal("stale request")
+	}
+	ask.ID = []byte("14")
+	rt.receive(c, ask)
+	close(c.done)
+	if len(events) != 3 || rt.CanRespondToGroup("group", events[2].ID) || rt.Respond(t.Context(), events[2].ID, "accept", nil) == nil {
+		t.Fatal("closed connection")
+	}
+}
+
+func TestGroupApprovalClosedWithTurn(t *testing.T) {
+	var events []Event
+	rt := NewRuntime(Config{}, func(e Event) { events = append(events, e) })
+	c := &connection{writes: make(chan outgoing), done: make(chan struct{})}
+	rt.conn = c
+	rt.op = &operation{thread: "thread", turn: "t", groupTurn: "group", prompts: map[string]interaction{}}
+	req := frame{ID: []byte(`"rpc"`), Method: "item/commandExecution/requestApproval", Params: []byte(`{"threadId":"thread","turnId":"t","command":"example"}`)}
+	rt.receive(c, req)
+	rt.receive(c, frame{Method: "turn/completed", Params: []byte(`{"threadId":"thread","turn":{"id":"t","status":"completed"}}`)})
+	rt.receive(c, req)
+	if len(events) != 2 || events[0].Kind != "approval" || events[1].Kind != "resolved" || events[0].ID != events[1].ID || rt.CanRespondToGroup("group", events[0].ID) {
+		t.Fatal("approval survived completion", events)
+	}
+}

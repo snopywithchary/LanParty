@@ -68,6 +68,7 @@ type Question struct {
 	} `json:"options,omitempty"`
 }
 type interaction struct {
+	conn        *connection
 	event       Event
 	request     json.RawMessage
 	permissions json.RawMessage
@@ -82,6 +83,9 @@ type control struct {
 	stop     bool
 }
 type operation struct {
+	groupTurn    string
+	requests     map[string]string // Native request ID -> pending local key, empty once resolved.
+	finished     bool
 	thread, turn string
 	early        []frame
 	direct       bool
@@ -202,7 +206,7 @@ func (r *Runtime) attempt(ctx context.Context, id, text string, o Options) (Answ
 	if _, err := r.cfg.inspect(ctx, c.call, id); err != nil {
 		return Answer{}, err
 	}
-	op := &operation{thread: id, done: make(chan struct{}), actions: make(chan control), signal: make(chan struct{}, 1), prompts: map[string]interaction{}}
+	op := &operation{thread: id, groupTurn: o.GroupTurn, done: make(chan struct{}), actions: make(chan control), signal: make(chan struct{}, 1), prompts: map[string]interaction{}}
 	stopTools := op.serveTools(ctx, c, o.Tool)
 	defer stopTools()
 	r.mu.Lock()
@@ -228,7 +232,7 @@ func (r *Runtime) attempt(ctx context.Context, id, text string, o Options) (Answ
 func (r *Runtime) DirectTurn() string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.op == nil || !r.op.direct {
+	if r.op == nil || r.op.finished || !r.op.direct {
 		return ""
 	}
 	return r.op.turn
@@ -237,7 +241,7 @@ func (r *Runtime) DirectTurn() string {
 func (r *Runtime) send(a control) error {
 	r.mu.Lock()
 	op := r.op
-	active := op != nil && op.direct && op.turn != "" && (a.expected == "" || op.turn == a.expected)
+	active := op != nil && !op.finished && op.direct && op.turn != "" && (a.expected == "" || op.turn == a.expected)
 	r.mu.Unlock()
 	if !active {
 		return ErrInactive
@@ -304,15 +308,40 @@ func textInput(text string) []object {
 	return []object{{"type": "text", "text": text, "text_elements": []string{}}}
 }
 
-func (r *Runtime) Respond(ctx context.Context, key, decision string, answers map[string][]string) error {
-	r.mu.Lock()
-	op, c := r.op, r.conn
-	if op == nil || c == nil || !op.direct {
-		r.mu.Unlock()
-		return ErrInactive
+func (c *connection) canReply() bool {
+	if c == nil || c.writes == nil || c.done == nil {
+		return false
+	}
+	select {
+	case <-c.done:
+		return false
+	default:
+		return true
+	}
+}
+
+func (r *Runtime) pendingLocked(key string) (interaction, bool) {
+	op := r.op
+	if op == nil || op.finished || op.turn == "" || !r.conn.canReply() {
+		return interaction{}, false
 	}
 	q, ok := op.prompts[key]
-	if !ok || op.turn == "" || q.turn != op.turn {
+	return q, ok && q.conn == r.conn && q.turn == op.turn &&
+		(op.direct || (op.groupTurn != "" && q.event.Kind == "approval"))
+}
+
+// CanRespondToGroup only exposes live requests for this assistant's current group task.
+func (r *Runtime) CanRespondToGroup(groupTurn, key string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, ok := r.pendingLocked(key)
+	return ok && groupTurn != "" && r.op.groupTurn == groupTurn
+}
+
+func (r *Runtime) Respond(ctx context.Context, key, decision string, answers map[string][]string) error {
+	r.mu.Lock()
+	q, ok := r.pendingLocked(key)
+	if !ok {
 		r.mu.Unlock()
 		return ErrDecision
 	}
@@ -352,12 +381,13 @@ func (r *Runtime) Respond(ctx context.Context, key, decision string, answers map
 		r.mu.Unlock()
 		return ErrDecision
 	}
-	delete(op.prompts, key)
+	delete(r.op.prompts, key)
+	r.op.requests[string(q.request)] = ""
 	r.mu.Unlock()
 	defer r.emit(Event{Kind: "resolved", ID: key})
 	write, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	return c.write(write, object{"id": q.request, "result": result})
+	return q.conn.write(write, object{"id": q.request, "result": result})
 }
 
 func clipped(s string) string {
@@ -365,6 +395,18 @@ func clipped(s string) string {
 		return string([]rune(s)[:min(len([]rune(s)), 8000)]) + "…"
 	}
 	return s
+}
+
+func validRequestID(id json.RawMessage) bool {
+	if len(id) == 0 || string(id) == "null" {
+		return false
+	}
+	if id[0] == '"' {
+		var s string
+		return json.Unmarshal(id, &s) == nil && s != ""
+	}
+	var n int64
+	return json.Unmarshal(id, &n) == nil
 }
 
 func (r *Runtime) handle(c *connection, f frame) bool {
@@ -392,7 +434,18 @@ func (r *Runtime) handle(c *connection, f frame) bool {
 	}
 	r.mu.Lock()
 	op := r.op
-	if op == nil || r.conn != c || !op.direct || p.ThreadID != op.thread || (op.turn != "" && p.TurnID != "" && p.TurnID != op.turn) {
+	if op == nil || r.conn != c || op.finished || p.ThreadID != op.thread || (op.turn != "" && p.TurnID != "" && p.TurnID != op.turn) {
+		r.mu.Unlock()
+		return false
+	}
+	approval := f.Method == "item/commandExecution/requestApproval" || f.Method == "item/fileChange/requestApproval" || f.Method == "item/permissions/requestApproval"
+	resolved := !request && f.Method == "serverRequest/resolved"
+	completed := !request && f.Method == "turn/completed" && p.TurnID != ""
+	if !op.direct && (op.groupTurn == "" || !(approval || resolved || completed)) {
+		r.mu.Unlock()
+		return false
+	}
+	if approval && (!request || p.TurnID == "" || !c.canReply() || !validRequestID(f.ID)) {
 		r.mu.Unlock()
 		return false
 	}
@@ -400,25 +453,41 @@ func (r *Runtime) handle(c *connection, f frame) bool {
 		r.mu.Unlock()
 		return false
 	}
-	// turn/start may emit a callback before its acknowledgement. Do not
-	// surface it until the response identifies the exact turn we control.
+	if resolved {
+		if !validRequestID(p.RequestID) {
+			r.mu.Unlock()
+			return false
+		}
+		if op.requests == nil {
+			op.requests = make(map[string]string)
+		}
+		key := op.requests[string(p.RequestID)]
+		op.requests[string(p.RequestID)] = ""
+		delete(op.prompts, key)
+		r.mu.Unlock()
+		if key != "" {
+			r.emit(Event{ID: key, Kind: "resolved"})
+		}
+		return true
+	}
+	// An RPC may precede the start acknowledgement or queue consumption.
+	// Only replay it after the exact input has been matched and saved.
 	if op.turn == "" {
 		op.early = append(op.early, f)
 		r.mu.Unlock()
 		return true
 	}
-	if f.Method == "serverRequest/resolved" && !request {
-		var key string
-		for id, q := range op.prompts {
-			if string(q.request) == string(p.RequestID) {
-				key = id
-				delete(op.prompts, id)
-				break
-			}
-		}
+	if completed {
+		op.finished = true
+		prompts := op.prompts
+		op.prompts = nil
 		r.mu.Unlock()
-		if key != "" {
+		for key := range prompts {
 			r.emit(Event{ID: key, Kind: "resolved"})
+		}
+		select {
+		case op.signal <- struct{}{}:
+		default:
 		}
 		return true
 	}
@@ -436,8 +505,12 @@ func (r *Runtime) handle(c *connection, f frame) bool {
 				return false
 			}
 		}
+		if _, seen := op.requests[string(f.ID)]; seen {
+			r.mu.Unlock()
+			return true
+		}
 		e := Event{Kind: "approval", Method: f.Method, ID: rand.Text(), Text: p.Command, Detail: p.Reason}
-		q := interaction{turn: p.TurnID, request: f.ID}
+		q := interaction{conn: c, turn: p.TurnID, request: f.ID}
 		switch f.Method {
 		case "item/commandExecution/requestApproval", "item/fileChange/requestApproval":
 			if e.Text == "" {
@@ -482,6 +555,10 @@ func (r *Runtime) handle(c *connection, f frame) bool {
 			r.mu.Unlock()
 			return false
 		}
+		if op.requests == nil {
+			op.requests = make(map[string]string)
+		}
+		op.requests[string(f.ID)] = e.ID
 		q.event = e
 		op.prompts[e.ID] = q
 		r.mu.Unlock()
@@ -490,11 +567,6 @@ func (r *Runtime) handle(c *connection, f frame) bool {
 	}
 	r.mu.Unlock()
 	switch f.Method {
-	case "turn/completed":
-		select {
-		case op.signal <- struct{}{}:
-		default:
-		}
 	case "item/agentMessage/delta":
 		r.emit(Event{Kind: "text", ID: p.ItemID, Text: clipped(p.Delta)})
 	case "item/commandExecution/outputDelta", "item/fileChange/outputDelta":

@@ -123,7 +123,7 @@ func TestGroupGrantIsolation(t *testing.T) {
 	m := question("multi", user)
 	m.UID = "owner"
 	m.Text = "@采集助手 /优先 问题，@其他助手 继续"
-	if classifyOperation(&m, cfg) || m.Operation != "" {
-		t.Fatal("granted priority to mixed mention")
+	if classifyOperation(&m, cfg) || m.Operation != "owner" {
+		t.Fatal("mixed mentions must keep owner permissions without taking priority")
 	}
 }

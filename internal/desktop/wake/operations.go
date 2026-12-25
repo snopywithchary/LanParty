@@ -22,22 +22,23 @@ func asksForOperation(words []string) bool {
 	return projectRequest.MatchString(text)
 }
 
-// Ignore permission flags supplied over the wire. Only the authenticated author
-// and a leading, single direct mention can start an operation.
+// Recompute the grant for this assistant only. A member can name several
+// assistants, but only the human owner can use this assistant's settings.
 func classifyOperation(m *Message, cfg Config) bool {
 	m.Operation = ""
+	names := Mentions(m.Text)
 	words := strings.Fields(m.Text)
-	if len(words) < 2 || words[0] != "@"+cfg.Name || len(Mentions(m.Text)) != 1 {
-		return false
-	}
+	single := len(names) == 1 && len(words) >= 2 && words[0] == "@"+cfg.Name
 	owner, ok := protocol.AssistantOwner(cfg.UID)
-	own := ok && m.Role == "human" && owner == m.UID
-	if own {
+	if ok && owner != "" && m.Role == "human" && m.By == "" && m.UID == owner && slices.Contains(names, cfg.Name) {
 		m.Operation = "owner"
-	} else if asksForOperation(words[1:]) {
+		// Priority is a single-target queue command, independent of permissions.
+		return single && len(words) > 2 && words[1] == "/优先"
+	}
+	if single && asksForOperation(words[1:]) {
 		m.Operation = "pending"
 	}
-	return own && words[1] == "/优先" && len(words) > 2
+	return false
 }
 
 // Recheck after queueing or reconnect, never trust a saved owner flag alone.

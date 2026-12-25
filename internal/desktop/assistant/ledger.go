@@ -90,6 +90,7 @@ func (r *run) ask(ctx context.Context, job *binding.Pending, prompt string, curr
 	cfg := r.config()
 	r.active = job
 	r.activeKind.Store(job.Kind)
+	var groupTurn string
 	r.c.update(func(s *Status) {
 		s.Target = job.Kind
 		s.TaskToken = rand.Text()
@@ -99,6 +100,7 @@ func (r *run) ask(ctx context.Context, job *binding.Pending, prompt string, curr
 		}
 		if job.Kind == "reply" && !recovery {
 			s.GroupTurn = s.TaskToken
+			groupTurn = s.GroupTurn
 		}
 	})
 	defer func() {
@@ -114,7 +116,7 @@ func (r *run) ask(ctx context.Context, job *binding.Pending, prompt string, curr
 	// Live tools run on a separate worker. Serialize their checkpoints with
 	// turn/start and steer acknowledgements, never with remote reads.
 	var checkpoint sync.Mutex
-	opts := codex.Options{DeveloperInstructions: assistantInstructions(cfg), Settings: codex.Settings{Model: cfg.Model, Effort: cfg.Effort, Reviewer: cfg.Reviewer, Sandbox: cfg.Sandbox}, Mode: r.mode, Save: func(ref codex.TurnRef) error {
+	opts := codex.Options{GroupTurn: groupTurn, DeveloperInstructions: assistantInstructions(cfg), Settings: codex.Settings{Model: cfg.Model, Effort: cfg.Effort, Reviewer: cfg.Reviewer, Sandbox: cfg.Sandbox}, Mode: r.mode, Save: func(ref codex.TurnRef) error {
 		checkpoint.Lock()
 		defer checkpoint.Unlock()
 		// The staged input belongs to this save even when validation or the disk write fails.

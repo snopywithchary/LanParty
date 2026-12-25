@@ -112,16 +112,7 @@ async function bind(s, allowed, show = assistantWindow) {
     assert.equal(await list.locator('option').count(), 2);
     assert.doesNotMatch(await list.innerText(), /不应展示/);
     await list.selectOption(s.source);
-    await bindingAction(form, '[data-do=preview]');
-    const preview = form.locator('#copy-pairs');
-    assert.match(await preview.innerText(), /复制 <示例>/);
-    assert.doesNotMatch(await preview.innerText(), /隐藏命令/);
-    await form.locator('#copy-confirm').check();
-    await preview.locator('input').last().uncheck();
-    assert.equal(await form.locator('#copy-confirm').isChecked(), false);
-    await form.locator('button.primary').click();
-    await form.locator('#bind-error').filter({ hasText: '确认' }).waitFor();
-    await form.locator('#copy-confirm').check();
+    assert.equal(await form.locator('[data-do=preview], #copy-pairs, #copy-confirm').count(), 0);
   }
   await assert.rejects(stat(s.dir), { code: 'ENOENT' });
   await bindingAction(form, 'button.primary', 95000);
@@ -138,10 +129,12 @@ async function bind(s, allowed, show = assistantWindow) {
       {
         type: 'message',
         role: 'assistant',
-        content: [{ type: 'output_text', text: '已确认的答复' }],
+        content: [{ type: 'output_text', text: '第一条答复' }],
       },
+      { type: 'message', role: 'user', content: [{ type: 'input_text', text: '第二个问题' }] },
+      { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: '第二条答复' }] },
     ]);
-    console.log('PASS copied only the reviewed pair into an independent seven-tool session');
+    console.log('PASS copied completed pairs directly into an independent seven-tool session');
   }
   await assert.rejects(stat(join(s.dir, 'turns.json')), { code: 'ENOENT' });
 }

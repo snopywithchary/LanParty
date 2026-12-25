@@ -233,19 +233,22 @@ func (c *Controller) details() any {
 	return map[string]any{"status": status, "queue": queue, "events": events, "prompts": prompts}
 }
 
-// Only group inputs and prompts for a directly controlled group turn cross
-// this boundary. Private history, local tasks and tool output stay in studio.
+// Group cards require a live request on this assistant's own connection.
+// Private history, local tasks and tool output stay in studio.
 func (c *Controller) groupView() any {
 	status := c.snapshot()
 	var active, queue []wake.Message
 	var prompts []codex.Event
 	if r := c.worker(); r != nil {
 		active, queue, status.Paused = r.queue.GroupSnapshot()
-		if len(active) > 0 && status.Target == "reply" && status.GroupTurn != "" && status.Mode == "direct" {
+		if rt, ok := r.model.(*codex.Runtime); ok && len(active) > 0 && status.Target == "reply" && status.GroupTurn != "" {
 			c.studio.mu.Lock()
 			prompts = slices.Clone(c.studio.prompts)
 			c.studio.mu.Unlock()
-			if current := c.snapshot(); current.GroupTurn != status.GroupTurn || current.Mode != "direct" {
+			prompts = slices.DeleteFunc(prompts, func(p codex.Event) bool {
+				return !rt.CanRespondToGroup(status.GroupTurn, p.ID)
+			})
+			if current := c.snapshot(); current.GroupTurn != status.GroupTurn || current.Target != "reply" {
 				prompts = nil
 				status.GroupTurn = ""
 			}
@@ -256,7 +259,10 @@ func (c *Controller) groupView() any {
 	status.Queued = len(queue)
 	status.Detail = ""
 	status.TaskToken = ""
-	if status.Target != "reply" {
+	if len(prompts) == 0 {
+		if status.Mode != "direct" {
+			status.GroupTurn = ""
+		}
 		status.Waiting = ""
 	}
 	return map[string]any{"status": status, "active": active, "queue": queue, "prompts": prompts}
@@ -344,7 +350,11 @@ func (c *Controller) control(op string, in request) (any, error) {
 		turn := rt.DirectTurn()
 		status := c.snapshot()
 		if op == "groupRespond" || op == "groupStop" || op == "groupSteer" {
-			if in.GroupTurn == "" || status.GroupTurn != in.GroupTurn || status.Target != "reply" || status.Mode != "direct" || turn == "" {
+			allowed := status.Mode == "direct" && turn != ""
+			if op == "groupRespond" {
+				allowed = rt.CanRespondToGroup(in.GroupTurn, in.ID)
+			}
+			if in.GroupTurn == "" || status.GroupTurn != in.GroupTurn || status.Target != "reply" || !allowed {
 				return nil, errors.New("当前群任务已变化，请核对后重新提交。")
 			}
 		} else if in.TaskToken != "" && in.TaskToken != status.TaskToken {

@@ -8,30 +8,16 @@ import (
 	"tongpin.local/lan/internal/desktop/task"
 )
 
-func TestCopyReviewAndImport(t *testing.T) {
+func TestCopyAutomaticImport(t *testing.T) {
 	ctx := t.Context()
 	cfg := server(t, "copy-ok")
 	cfg.DynamicTools = task.GroupTools()
-	view, err := cfg.PreviewCopy(ctx, "source")
-	if err != nil || len(view.Pairs) != 2 || view.Skipped != 4 || view.Limited ||
-		view.Pairs[0].Question != "最早提问" || view.Pairs[1].Question != "后续问题" || view.Pairs[0].Answer != "最终答复" {
-		t.Fatal("wrong selection, order or phase", err)
+	plan, err := cfg.PlanCopy(ctx, "source")
+	if err != nil || len(plan.pairs) != 2 || plan.pairs[0].Question != "最早提问" || plan.pairs[1].Question != "后续问题" || plan.pairs[0].Answer != "最终答复" {
+		t.Fatal("wrong copy order or content", err)
 	}
-	key := view.Pairs[0].Key
-	for _, keys := range [][]string{nil, {key, key}, {strings.Repeat("0", 64)}} {
-		if _, err := cfg.PlanCopy(ctx, "source", keys); err == nil {
-			t.Fatal("accepted empty, duplicate or stale review")
-		}
-	}
-	if _, err := cfg.PlanCopy(ctx, "other", []string{key}); err == nil {
-		t.Fatal("accepted a different source")
-	}
-	if strings.Contains(methods(t, cfg), "thread/start") {
-		t.Fatal("created before confirmation")
-	}
-	plan, err := cfg.PlanCopy(ctx, "source", []string{key})
-	if err != nil {
-		t.Fatal(err)
+	if trace := methods(t, cfg); strings.Count(trace, "thread/turns/list") != 2 || strings.Contains(trace, "thread/start") {
+		t.Fatal("expected a single pass over the two source pages", trace)
 	}
 	if _, err := plan.Prepare(ctx, "managed", "source", "助手"); err == nil {
 		t.Fatal("accepted an existing destination")
@@ -62,7 +48,8 @@ func TestCopyDoesNotBindPartialThread(t *testing.T) {
 		})
 	}
 	cfg := server(t, "wrong-project")
-	if _, err := cfg.PreviewCopy(t.Context(), "source"); !errors.Is(err, ErrProject) || strings.Contains(methods(t, cfg), "thread/turns/list") {
+	cfg.DynamicTools = task.GroupTools()
+	if _, err := cfg.PlanCopy(t.Context(), "source"); !errors.Is(err, ErrProject) || strings.Contains(methods(t, cfg), "thread/turns/list") {
 		t.Fatal("read source outside project", err)
 	}
 }

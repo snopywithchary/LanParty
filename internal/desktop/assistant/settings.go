@@ -34,8 +34,6 @@ type request struct {
 	Allowed                                      []string
 	Remember                                     bool
 	ReviewedLegacy                               bool
-	CopyConfirmed                                bool
-	CopyKeys                                     []string
 }
 
 var threadToken = regexp.MustCompile("(?i)[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}")
@@ -108,11 +106,6 @@ func (c *Controller) inspect(op string, in request) (any, error) {
 			return codex.Sources{Threads: []codex.Thread{{ID: thread.ID, CWD: thread.CWD}}}, nil
 		}
 		return model.Sources(ctx, in.Cursor)
-	case "copyPreview":
-		if !validSource(in) {
-			return nil, invalid
-		}
-		return model.PreviewCopy(ctx, in.Thread)
 	case "testSession":
 		if in.SessionMode == "copy" {
 			if !validSource(in) {
@@ -158,7 +151,7 @@ func (c *Controller) Execute(op string, data json.RawMessage) (any, error) {
 		return c.control(op, input)
 	case "history", "models":
 		return c.catalog(op, input)
-	case "check", "testSession", "threads", "copyPreview":
+	case "check", "testSession", "threads":
 		return c.inspect(op, input)
 	}
 	if op == "disable" || op == "delete" {
@@ -259,11 +252,11 @@ func (c *Controller) selection(in request) (binding.Config, error) {
 	// A source is read-only, never a candidate for the managed binding.
 	switch in.SessionMode {
 	case "copy":
-		if !validSource(in) || !in.CopyConfirmed || len(in.CopyKeys) == 0 {
-			return cfg, errors.New("请先预览并确认要复制的问答。")
+		if !validSource(in) {
+			return cfg, errors.New("请选择或粘贴原会话 ID。")
 		}
 	case "", "new":
-		if in.Thread != "" || in.CopyConfirmed || len(in.CopyKeys) != 0 {
+		if in.Thread != "" {
 			return cfg, invalid
 		}
 	default:
@@ -356,7 +349,7 @@ func (c *Controller) enable(conn *connection, in request) error {
 	}
 	var session preparer = model
 	if in.SessionMode == "copy" {
-		session, err = model.PlanCopy(ctx, in.Thread, in.CopyKeys)
+		session, err = model.PlanCopy(ctx, in.Thread)
 		if err != nil {
 			return err
 		}
@@ -368,7 +361,7 @@ func (c *Controller) enable(conn *connection, in request) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	// Preview verification may span multiple RPCs. Close the old queue only
+	// Reading the source may span multiple RPCs. Close the old queue only
 	// if no new work arrived in the meantime.
 	if r := c.current; r != nil && (c.snapshot().Pending > 0 || !r.queue.CancelIfIdle()) {
 		return errSessionBusy

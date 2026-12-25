@@ -7,7 +7,8 @@ const short = (m) => `<span class="task-title" title="${h(rowText(m))}">${h(rowT
 const taskTime = (m) =>
   new Date(m.ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
 const queued = (q) => q.operation !== 'pending';
-const direct = (s) => s.target === 'reply' && s.mode === 'direct' && s.groupTurn;
+const groupTurnActive = (s) => s.target === 'reply' && !!s.groupTurn;
+const direct = (s) => groupTurnActive(s) && s.mode === 'direct';
 const canMerge = (m, head) =>
   head &&
   !m.discussionState?.match(/^(paused|ended)$/) &&
@@ -209,7 +210,7 @@ export function createGroupTasks({ chat, call, toast, error, arm, locate, show, 
     ${direct(s) ? taskButton('insert', '插入') + taskButton('stop', '停止') : ''}</span>`,
         );
       }
-      if (active.length && direct(s))
+      if (active.length && groupTurnActive(s))
         for (const prompt of prompts)
           requests.push({
             key: JSON.stringify([slot, s.groupTurn, prompt.id]),
@@ -262,7 +263,7 @@ export function createGroupTasks({ chat, call, toast, error, arm, locate, show, 
             status: view.status,
             active: view.active || [],
             queue: view.queue || [],
-            prompts: view.prompts || [],
+            prompts: (view.prompts || []).filter((p) => direct(view.status) || p.kind === 'approval'),
           });
         render();
         return;
@@ -315,7 +316,9 @@ export function createGroupTasks({ chat, call, toast, error, arm, locate, show, 
       groupTurn = root.dataset.turn;
     const list = queue.filter(queued),
       index = list.findIndex((m) => m.id === id);
-    if (['insert', 'stop', 'merge', 'respond'].includes(op) && (!direct(s) || s.groupTurn !== groupTurn))
+    if (op === 'respond' && (!groupTurnActive(s) || s.groupTurn !== groupTurn))
+      throw Error('当前审批或提问已失效。');
+    if (['insert', 'stop', 'merge'].includes(op) && (!direct(s) || s.groupTurn !== groupTurn))
       throw Error('当前任务已变化，请重新核对。');
     if (op === 'manage') return manage(s.assistantId);
     if (op === 'insert') return arm(s);

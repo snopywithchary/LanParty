@@ -579,36 +579,7 @@
   gap: 8px;
   min-width: 0;
 }
-#copy-pairs {
-  max-height: min(32vh, 260px);
-  overflow: auto;
-  border: 1px solid var(--edge);
-  border-radius: 6px;
-}
-#copy-pairs label {
-  display: grid;
-  align-items: start;
-  grid-template-columns: 18px minmax(0, 1fr);
-  gap: 8px;
-  padding: 10px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-#copy-pairs label + label {
-  border-top: 1px solid var(--edge);
-}
-#copy-pairs input {
-  height: 16px;
-  margin: 2px 0;
-}
-#copy-pairs b {
-  display: block;
-  color: #137647;
-}
-#copy-pairs b + b {
-  margin-top: 6px;
-}
+
 #binding .config-options {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

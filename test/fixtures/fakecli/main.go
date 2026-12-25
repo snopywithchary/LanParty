@@ -129,7 +129,7 @@ func (f fixture) call(dir string, req request, d *dialog) (object, object) {
 						{"type": "agentMessage", "phase": "final_answer", "text": answer},
 					}}
 				}
-				return object{"data": []object{turn("b", "不选这个问题", "不导入的答复"), turn("a", "复制 <示例>", "已确认的答复")}}, nil
+				return object{"data": []object{turn("b", "第二个问题", "第二条答复"), turn("a", "复制 <示例>", "第一条答复")}}, nil
 			default:
 				return fail(-32602, "source must be read only")
 			}
@@ -167,8 +167,8 @@ func (f fixture) call(dir string, req request, d *dialog) (object, object) {
 		switch req.Method {
 		case "thread/inject_items":
 			data, err := json.Marshal(p.Items)
-			if err != nil || len(p.Items) != 2 || p.Items[0]["role"] != "user" || p.Items[1]["role"] != "assistant" {
-				return fail(-32602, "invalid copy selection")
+			if err != nil || len(p.Items) != 4 || p.Items[0]["role"] != "user" || p.Items[1]["role"] != "assistant" {
+				return fail(-32602, "invalid copy items")
 			}
 			file, err := os.OpenFile(filepath.Join(base, "import.json"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 			if err != nil {

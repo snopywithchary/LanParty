@@ -227,19 +227,15 @@ func TestIsolatedGroupTools(t *testing.T) {
 	}
 	cfg.DynamicTools = specs
 	cfg.DeveloperInstructions = "SYNTHETIC_ASSISTANT_POLICY"
-	view, err := cfg.PreviewCopy(ctx, source)
-	if err != nil || len(view.Pairs) != 1 || view.Pairs[0].Question != "SYNTHETIC_SOURCE_QUESTION" || view.Pairs[0].Answer != "LOCAL_1" {
-		t.Fatal("missing preview of completed answer", err)
-	}
-	plan, err := cfg.PlanCopy(ctx, source, []string{view.Pairs[0].Key})
-	if err != nil {
-		t.Fatal(err)
+	plan, err := cfg.PlanCopy(ctx, source)
+	if err != nil || len(plan.pairs) != 1 || plan.pairs[0].Question != "SYNTHETIC_SOURCE_QUESTION" || plan.pairs[0].Answer != "LOCAL_1" {
+		t.Fatal("missing completed answer", err)
 	}
 	thread, err := plan.Prepare(ctx, "new", "", "本地群工具")
 	if err != nil || thread == source || calls.Load() != 1 {
 		t.Fatalf("copy failed, provider requests=%d, err=%v", calls.Load(), err)
 	}
-	t.Log("copied reviewed question and answer to an independent thread without a model turn")
+	t.Log("copied completed question and answer to an independent thread without a model turn")
 	ask := func(id string) {
 		t.Helper()
 		rt := NewRuntime(cfg, nil)
@@ -266,8 +262,8 @@ func TestIsolatedGroupTools(t *testing.T) {
 	}
 	// A second runtime must still have all seven tools after reopening.
 	ask(thread)
-	after, err := cfg.PreviewCopy(ctx, source)
-	if err != nil || !slices.Equal(view.Pairs, after.Pairs) {
+	after, err := cfg.PlanCopy(ctx, source)
+	if err != nil || !slices.Equal(plan.pairs, after.pairs) {
 		t.Error("source changed after copy", err)
 	}
 }
@@ -609,5 +605,65 @@ func TestIsolatedAutoReview(t *testing.T) {
 		}
 	default:
 		t.Error("automatic review missing")
+	}
+}
+
+// Two independent stdio clients share a synthetic thread. Only the actual
+// recipient of a reverse request may respond. Neither client grants access.
+func TestIsolatedQueuedApproval(t *testing.T) {
+	args, _ := json.Marshal(object{"reason": "Synthetic request", "permissions": object{"file_system": object{"write": []string{t.TempDir()}}}})
+	tool := object{"type": "function_call", "id": "fc_fixture", "call_id": "call_fixture", "name": "request_permissions", "arguments": string(args), "status": "completed"}
+	cfg, calls := isolatedResponses(t, nil, tool, false, func(n int32, req *http.Request) object {
+		if n == 2 {
+			return tool
+		}
+		if n == 3 {
+			checkInteractionOutput(t, req, "request_permissions")
+		}
+		return nil
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Second)
+	defer cancel()
+	thread, err := cfg.Prepare(ctx, "new", "", "回环排队")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed := NewRuntime(cfg, nil)
+	_, err = seed.Ask(ctx, thread, "Seed", Options{Settings: Settings{Reviewer: "user", Sandbox: "readOnly"}})
+	seed.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var writerRequests, queueRequests atomic.Int32
+	owner, err := cfg.open(ctx, func(c *connection, f frame) bool {
+		if f.Method != "item/permissions/requestApproval" || !validRequestID(f.ID) {
+			return false
+		}
+		writerRequests.Add(1)
+		return c.write(ctx, object{"id": f.ID, "result": object{"permissions": object{}, "scope": "turn"}}) == nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer owner.Close()
+	if state, err := cfg.resume(ctx, owner.call, thread); err != nil || state != "idle" {
+		t.Fatal(state, err)
+	}
+	var rt *Runtime
+	rt = NewRuntime(cfg, func(e Event) {
+		if e.Kind != "approval" {
+			return
+		}
+		queueRequests.Add(1)
+		if !rt.CanRespondToGroup("test", e.ID) || rt.Respond(ctx, e.ID, "decline", nil) != nil {
+			t.Error("unexpected queued request")
+		}
+	})
+	defer rt.Close()
+	var ref TurnRef
+	result, err := rt.Ask(ctx, thread, "Synthetic queued task", Options{GroupTurn: "test", Interval: 100 * time.Millisecond, Save: func(v TurnRef) error { ref = v; return nil }})
+	t.Log("native requests at writer", writerRequests.Load(), "at queued client", queueRequests.Load())
+	if err != nil || !ref.Queued || result.TurnID != ref.TurnID || result.Text != "LOCAL_3" || calls.Load() != 3 || writerRequests.Load()+queueRequests.Load() != 1 {
+		t.Fatal("queued request or response mismatch", err, calls.Load())
 	}
 }

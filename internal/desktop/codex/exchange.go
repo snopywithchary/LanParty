@@ -10,6 +10,7 @@ import (
 )
 
 type Options struct {
+	GroupTurn             string // Local group task token, never sent to Codex.
 	DeveloperInstructions string
 	Settings              Settings
 	runtime               *Runtime
@@ -231,6 +232,7 @@ func (cfg Config) exchange(ctx context.Context, call Call, id, text string, o Op
 	}
 	retryAt := time.Now().Add(2 * time.Second)
 	var failedReads int
+	var bound bool
 	for {
 		answer, err := readTurn(ctx, ref, call, o.HasAttachments)
 		if errors.Is(err, ErrTimeout) && ctx.Err() == nil {
@@ -259,6 +261,12 @@ func (cfg Config) exchange(ctx context.Context, call Call, id, text string, o Op
 		}
 		if answer.Text != "" || answer.AttachmentsOnly {
 			return answer, nil
+		}
+		// Only a matching, still active input can own a queued approval.
+		// This does not grant turn controls or change the writer's policy.
+		if !owned && !bound && o.GroupTurn != "" && answer.TurnID != "" {
+			o.bind(answer.TurnID)
+			bound = true
 		}
 		if state == "external" && ref.TurnID == "" && time.Now().After(retryAt) {
 			// The other writer may have quit before consumption. Resume only.

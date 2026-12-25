@@ -142,7 +142,9 @@ func stub(scenario string) {
 			if scenario == "copy-lost" {
 				return
 			}
-			if p.ThreadID != "branch" || len(p.Items) != 2 || p.Items[0].Role != "user" || p.Items[1].Role != "assistant" ||
+			if p.ThreadID != "branch" || len(p.Items) != 4 || p.Items[0].Role != "user" || p.Items[1].Role != "assistant" ||
+				p.Items[2].Role != "user" || p.Items[3].Role != "assistant" || len(p.Items[2].Content) != 1 || len(p.Items[3].Content) != 1 ||
+				p.Items[2].Content[0].Text != "后续问题" || p.Items[3].Content[0].Text != "最终答复" ||
 				len(p.Items[0].Content) != 1 || p.Items[0].Content[0].Text != "最早提问" || p.Items[0].Content[0].Type != "input_text" ||
 				len(p.Items[1].Content) != 1 || p.Items[1].Content[0].Text != "最终答复" || p.Items[1].Content[0].Type != "output_text" {
 				fail(-32602, "unexpected items")
@@ -161,7 +163,7 @@ func stub(scenario string) {
 				return
 			}
 			resumes++
-			if scenario == "locked" && resumes == 1 {
+			if scenario == "locked" && resumes == 1 || scenario == "queued-approval" {
 				fail(-32600, "thread "+p.ThreadID+" already has an active writer")
 				continue
 			}
@@ -181,7 +183,7 @@ func stub(scenario string) {
 			}
 			result["data"] = []object{}
 		case "":
-			if scenario != "interactive" || req.ID != 752 || req.Result.Decision != "accept" {
+			if (scenario != "interactive" && scenario != "queued-approval") || req.ID != 752 || req.Result.Decision != "accept" {
 				return
 			}
 			approved = true
@@ -193,6 +195,11 @@ func stub(scenario string) {
 			steer = p.ClientUserMessageID
 			result["turnId"] = "turn-a"
 		case "thread/queue/add", "turn/start":
+			if scenario == "queued-approval" {
+				for _, turn := range []string{"other", "turn-a", "turn-a"} {
+					out.Encode(object{"method": "item/fileChange/requestApproval", "id": 752, "params": object{"threadId": p.ThreadID, "turnId": turn, "availableDecisions": []string{"accept", "decline"}}})
+				}
+			}
 			if scenario == "interactive" {
 				if p.Model != "sample" || p.ApprovalsReviewer != "user" || p.SandboxPolicy.Type != "readOnly" || p.Effort != "medium" {
 					return
@@ -280,7 +287,7 @@ func stub(scenario string) {
 			if scenario == "steer" {
 				raw = strings.Replace(raw, final, `{"type":"userMessage"},`+final, 1)
 			}
-			if scenario == "busy" && reads == 1 {
+			if scenario == "busy" && reads == 1 || scenario == "queued-approval" && !approved {
 				raw = strings.Replace(raw, "completed", "inProgress", 1)
 			}
 			result["data"] = []json.RawMessage{json.RawMessage(raw)}
