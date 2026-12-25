@@ -17,6 +17,7 @@ import (
 )
 
 var (
+	ErrArchived     = errors.New("助手绑定的会话已归档。请先在 Codex 中取消归档，再点「恢复队列」，无需重发。")
 	ErrAccount      = errors.New("Codex 登录失效或额度不足，请检查账户后恢复队列。")
 	ErrUnconfirmed  = errors.New("未匹配到原始输入，已保留记录供核对。")
 	ErrUnavailable  = errors.New("无法启动 Codex App Server，请检查 CLI 和项目目录")

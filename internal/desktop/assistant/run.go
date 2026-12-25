@@ -459,8 +459,11 @@ func (r *run) reply(ctx context.Context, batch []wake.Message, _ *wake.Invite) (
 	defer r.work.Unlock()
 	defer func() {
 		r.lastErr = err
-		if errors.Is(err, codex.ErrAccount) {
+		switch {
+		case errors.Is(err, codex.ErrAccount):
 			r.lastErr = codex.ErrAccount
+		case errors.Is(err, codex.ErrArchived):
+			r.lastErr = codex.ErrArchived
 		}
 		r.recordFailure(batch, err)
 	}()

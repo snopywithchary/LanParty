@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"tongpin.local/lan/internal/desktop/task"
 )
 
 // Opt-in only. Uses the signed-in CLI, a clean temporary project and threads
@@ -41,9 +43,8 @@ func TestLiveAppServer(t *testing.T) {
 			}
 		}
 	}()
-	prepare := func(mode, source string) string {
-		id, err := cfg.Prepare(ctx, mode, source, "联调验证 "+mode)
-		if id != "" && source != id {
+	checkCreated := func(mode, id string, err error) string {
+		if id != "" {
 			created[id] = true
 		}
 		if err != nil {
@@ -55,7 +56,8 @@ func TestLiveAppServer(t *testing.T) {
 		t.Log(mode, "reopened")
 		return id
 	}
-	source := prepare("new", "")
+	id, err := cfg.Prepare(ctx, "new", "", "联调验证 new")
+	source := checkCreated("new", id, err)
 	key := "LAN" + strings.ToUpper(clientID()[:8])
 	ask := func(id, prompt, want, mode string) (TurnRef, error) {
 		var ref TurnRef
@@ -86,7 +88,17 @@ func TestLiveAppServer(t *testing.T) {
 	if _, err := ask(source, "这是隔离验证。记住测试标记 "+key+"。只回复 SEEDOK，不调用工具。", "SEEDOK", "direct"); err != nil {
 		t.Fatal("seed", err)
 	}
-	branch := prepare("fork", source)
+	copyCfg := cfg
+	copyCfg.DynamicTools = task.GroupTools()
+	plan, err := copyCfg.PlanCopy(ctx, source)
+	if err != nil || plan.ImportedTurns() != 1 {
+		t.Fatal("expected the seed turn in the copy", err)
+	}
+	id, err = plan.Prepare(ctx, "new", "", "联调验证 copy")
+	branch := checkCreated("copy", id, err)
+	if branch == source {
+		t.Fatal("copy reused source")
+	}
 	t.Run("inheritance", func(t *testing.T) {
 		ref, err := ask(branch, "不要使用工具。只回复上一轮要求记住的测试标记。", key, "direct")
 		if err != nil {

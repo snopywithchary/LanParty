@@ -142,13 +142,24 @@ func stub(scenario string) {
 			if scenario == "copy-lost" {
 				return
 			}
-			if p.ThreadID != "branch" || len(p.Items) != 4 || p.Items[0].Role != "user" || p.Items[1].Role != "assistant" ||
-				p.Items[2].Role != "user" || p.Items[3].Role != "assistant" || len(p.Items[2].Content) != 1 || len(p.Items[3].Content) != 1 ||
-				p.Items[2].Content[0].Text != "后续问题" || p.Items[3].Content[0].Text != "最终答复" ||
-				len(p.Items[0].Content) != 1 || p.Items[0].Content[0].Text != "最早提问" || p.Items[0].Content[0].Type != "input_text" ||
-				len(p.Items[1].Content) != 1 || p.Items[1].Content[0].Text != "最终答复" || p.Items[1].Content[0].Type != "output_text" {
-				fail(-32602, "unexpected items")
-				continue
+			switch scenario {
+			case "copy-unmarked", "copy-mixed":
+				if len(p.Items) != 2 || p.Items[0].Role != "user" || p.Items[1].Role != "assistant" {
+					return
+				}
+			case "copy-question", "copy-answer":
+				if len(p.Items) != 1 || len(p.Items[0].Content) != 1 || p.Items[0].Content[0].Text == "" || (scenario == "copy-question") != (p.Items[0].Role == "user") {
+					return
+				}
+			default:
+				if p.ThreadID != "branch" || len(p.Items) != 4 || p.Items[0].Role != "user" || p.Items[1].Role != "assistant" ||
+					p.Items[2].Role != "user" || p.Items[3].Role != "assistant" || len(p.Items[2].Content) != 1 || len(p.Items[3].Content) != 1 ||
+					p.Items[2].Content[0].Text != "后续问题" || p.Items[3].Content[0].Text != "最终答复" ||
+					len(p.Items[0].Content) != 1 || p.Items[0].Content[0].Text != "最早提问" || p.Items[0].Content[0].Type != "input_text" ||
+					len(p.Items[1].Content) != 1 || p.Items[1].Content[0].Text != "最终答复" || p.Items[1].Content[0].Type != "output_text" {
+					fail(-32602, "unexpected items")
+					continue
+				}
 			}
 		case "thread/name/set":
 			if p.ThreadID != "branch" || p.Name != "同频 · 助手" {
@@ -244,6 +255,41 @@ func stub(scenario string) {
 						{"type": "agentMessage", "phase": "commentary", "text": "private"},
 						{"type": "agentMessage", "phase": "final_answer", "text": "最终答复"},
 					}}
+				}
+				if scenario == "copy-malformed" {
+					break
+				}
+				if scenario == "copy-long" {
+					result["data"] = []object{row("large", "completed", strings.Repeat("一", maxCopyBytes/3+10))}
+					break
+				}
+				if scenario == "copy-empty" {
+					result["data"] = []object{}
+					break
+				}
+				if scenario == "copy-filtered" {
+					result["data"] = []object{row("group", "completed", "[群聊][测试][本人]\n旧群消息"), row("secret", "completed", "password="+strings.Repeat("x", 12)), row("running", "inProgress", "未完成")}
+					break
+				}
+				switch scenario {
+				case "copy-question", "copy-answer", "copy-unmarked", "copy-mixed":
+					input := row("source-turn", "completed", "只有问题")
+					items := input["items"].([]object)
+					switch scenario {
+					case "copy-unmarked":
+						input = row("source-turn", "completed", "来源问题")
+						input["items"].([]object)[3] = object{"type": "agentMessage", "text": "可用答复"}
+					case "copy-question":
+						input["items"] = items[:3]
+					case "copy-answer":
+						input["items"] = []object{{"type": "agentMessage", "phase": "final_answer", "text": "只有答复"}}
+					case "copy-mixed":
+						items[0]["content"] = []object{{"type": "text", "text": "# AGENTS.md instructions for a fixture"}, {"type": "text", "text": "普通正文"}}
+					}
+					result["data"] = []object{input}
+				}
+				if result["data"] != nil {
+					break
 				}
 				if p.Cursor == "" {
 					result["nextCursor"] = "page2"

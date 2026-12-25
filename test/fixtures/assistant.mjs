@@ -117,6 +117,7 @@ async function bind(s, allowed, show = assistantWindow) {
   await assert.rejects(stat(s.dir), { code: 'ENOENT' });
   await bindingAction(form, 'button.primary', 95000);
   await form.waitFor({ state: 'hidden' });
+  if (s.copy) await page.locator('#toast').filter({ hasText: '导入了 2 轮对话的文字' }).waitFor();
   await bot(s, true);
   assert.ok((await stat(s.dir)).isDirectory());
   if (s.copy) {

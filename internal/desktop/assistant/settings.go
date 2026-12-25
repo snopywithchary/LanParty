@@ -187,9 +187,16 @@ func (c *Controller) Execute(op string, data json.RawMessage) (any, error) {
 	}
 	switch op {
 	case "enable", "create", "update":
-		err = c.enable(conn, input)
+		var copied int
+		copied, err = c.enable(conn, input)
 		if err != nil && c.current == nil {
 			c.failed(err)
+		}
+		if err == nil && input.SessionMode == "copy" {
+			return struct {
+				Status
+				CopiedTurns int `json:"copiedTurns"`
+			}{c.snapshot(), copied}, nil
 		}
 	case "review":
 		if c.current == nil {
@@ -321,21 +328,21 @@ func (c *Controller) openModel(ctx context.Context, cfg *binding.Config) (codex.
 
 var errSessionBusy = errors.New("请先处理执行中、待核对和排队的任务，再更换助手会话或目录。")
 
-func (c *Controller) enable(conn *connection, in request) error {
+func (c *Controller) enable(conn *connection, in request) (int, error) {
 	cfg, err := c.selection(in)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if prev := c.saved.Config; prev != nil {
 		same := cfg.Managed && prev.Thread == cfg.Thread && strings.EqualFold(filepath.Clean(cfg.Root), filepath.Clean(prev.Root)) && cfg.Exe == prev.Exe
 		if same && c.current != nil && !cfg.Disabled {
 			cfg.Version = prev.Version
 			cfg.Root = prev.Root
-			return c.reconfigure(conn, cfg)
+			return 0, c.reconfigure(conn, cfg)
 		}
 		st := c.snapshot()
 		if st.Queued > 0 || st.Pending > 0 || st.State == "busy" || c.current != nil && c.current.queue.Busy() {
-			return errSessionBusy
+			return 0, errSessionBusy
 		}
 		if same {
 			cfg.Version = prev.Version
@@ -345,37 +352,39 @@ func (c *Controller) enable(conn *connection, in request) error {
 	defer cancel()
 	model, err := c.openModel(ctx, &cfg)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	var session preparer = model
+	copied := 0
 	if in.SessionMode == "copy" {
-		session, err = model.PlanCopy(ctx, in.Thread)
+		plan, err := model.PlanCopy(ctx, in.Thread)
 		if err != nil {
-			return err
+			return 0, err
 		}
+		session, copied = plan, plan.ImportedTurns()
 	} else if cfg.Managed {
 		if _, err = model.Prepare(ctx, cfg.Mode, cfg.Thread, cfg.Name); err != nil {
-			return err
+			return 0, err
 		}
 	}
 	if ctx.Err() != nil {
-		return ctx.Err()
+		return 0, ctx.Err()
 	}
 	// Reading the source may span multiple RPCs. Close the old queue only
 	// if no new work arrived in the meantime.
 	if r := c.current; r != nil && (c.snapshot().Pending > 0 || !r.queue.CancelIfIdle()) {
-		return errSessionBusy
+		return 0, errSessionBusy
 	}
 	c.stop(true)
 	c.update(func(s *Status) { *s = Status{State: "starting", Name: cfg.Name, Detail: "正在准备项目助手…"} })
 	if err := c.saveSession(ctx, session, &cfg); err != nil {
-		return err
+		return 0, err
 	}
 	if cfg.Disabled {
 		c.update(func(s *Status) { *s = Status{State: "off", Name: cfg.Name, Detail: "已保存，暂未启用"} })
-		return nil
+		return copied, nil
 	}
-	return c.register(ctx, conn, cfg, model)
+	return copied, c.register(ctx, conn, cfg, model)
 }
 
 type preparer interface {

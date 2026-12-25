@@ -85,8 +85,13 @@ func (cfg Config) resume(ctx context.Context, call Call, id string) (string, err
 	err := call(ctx, "thread/resume", params, &r)
 	if err != nil {
 		var rpc *rpcError
-		if errors.As(err, &rpc) && rpc.Code == -32600 && rpc.Message == "thread "+id+" already has an active writer" {
-			return "external", nil
+		if errors.As(err, &rpc) && rpc.Code == -32600 {
+			switch {
+			case rpc.Message == "thread "+id+" already has an active writer":
+				return "external", nil
+			case strings.HasPrefix(rpc.Message, "session "+id+" is archived."):
+				return "", ErrArchived
+			}
 		}
 		return "", err
 	}

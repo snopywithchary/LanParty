@@ -647,3 +647,36 @@ func TestGroupApprovalPolicy(t *testing.T) {
 		}
 	}
 }
+
+func TestArchivedThreadKeepsOriginalUntilResume(t *testing.T) {
+	c, p, cfg := setup(t)
+	var attempts []string
+	r := runModel(t, c, cfg, func(_ context.Context, id, text string, o codex.Options) (codex.Answer, error) {
+		if id != thread || o.Previous != nil {
+			t.Error("unexpected target or duplicate submission")
+		}
+		attempts = append(attempts, text)
+		if len(attempts) == 1 {
+			return codex.Answer{}, codex.ErrArchived
+		}
+		ref := codex.TurnRef{ThreadID: id, ClientID: "client1", TurnID: "turn1", StartedAt: time.Now()}
+		if err := o.Save(ref); err != nil {
+			return codex.Answer{}, err
+		}
+		return codex.Answer{TurnID: ref.TurnID, Text: "SAFE"}, nil
+	})
+	c.Accept(question(5))
+	r.queue.Wait()
+	next, paused := r.queue.Snapshot()
+	if !paused || len(next) != 1 || next[0].ID != "q5" || p.sends != 0 || len(r.pending) != 0 || c.snapshot().Detail != codex.ErrArchived.Error() {
+		t.Fatalf("unexpected archive state: paused=%v queued=%d sends=%d status=%q", paused, len(next), p.sends, c.snapshot().Detail)
+	}
+	if _, err := c.Execute("resume", encode(map[string]bool{})); err != nil {
+		t.Fatal(err)
+	}
+	r.queue.Wait()
+	next, paused = r.queue.Snapshot()
+	if paused || len(next) != 0 || p.sends != 1 || len(r.pending) != 0 || len(attempts) != 2 || attempts[0] != attempts[1] {
+		t.Fatal("original input was lost or repeated", paused, len(next), p.sends, len(attempts))
+	}
+}

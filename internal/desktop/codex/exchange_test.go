@@ -153,3 +153,25 @@ func TestReadTurnRejectsPartialOrAmbiguous(t *testing.T) {
 		})
 	}
 }
+
+func TestResumeArchivedSession(t *testing.T) {
+	for _, tc := range []struct {
+		message string
+		want    error
+	}{
+		{"session branch is archived. Run an unarchive command first.", ErrArchived},
+		{"session other is archived.", ErrRequest},
+		{"session branch is unavailable.", ErrRequest},
+	} {
+		call := func(_ context.Context, method string, _, _ any) error {
+			if method != "thread/resume" {
+				t.Fatalf("unexpected RPC %s", method)
+			}
+			return &rpcError{Code: -32600, Message: tc.message}
+		}
+		state, err := (Config{}).resume(t.Context(), call, "branch")
+		if state != "" || !errors.Is(err, tc.want) || strings.Contains(err.Error(), "branch") {
+			t.Fatalf("state=%q error=%v", state, err)
+		}
+	}
+}

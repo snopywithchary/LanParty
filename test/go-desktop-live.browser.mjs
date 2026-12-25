@@ -13,6 +13,7 @@ const exe = process.env.TONGPIN_LIVE_CODEX;
 if (!exe || !isAbsolute(exe)) throw Error('Only run with TONGPIN_LIVE_CODEX set to a trusted Codex CLI');
 const desktop = await import('./fixtures/desktop.mjs');
 const { desktopTest, start, launch, quit, open, submit, click, joinPeer, post } = desktop;
+const requireFocus = !process.argv.includes('--background');
 
 async function waitFor(label, test, ms = 150000) {
   const end = Date.now() + ms;
@@ -95,6 +96,7 @@ const body = (turn) =>
   entries(turn)
     .flatMap((i) => i.content.map((c) => c.text))
     .join('\n');
+const isGroupTurn = (turn) => body(turn).startsWith('[群聊]');
 const done = (turn) => turn?.status === 'completed';
 async function privateTurn(call, threadId, text, expected) {
   const { turn } = await call('turn/start', {
@@ -152,7 +154,7 @@ await desktopTest('desktop-live', async ({ root, env }) => {
         'SEEDOK',
       );
       const info = await start();
-      await launch();
+      await launch({ requireFocus });
       await click('silent');
       const room = await submit(info.address, '隔离联调');
       const { client } = await joinPeer(room);
@@ -210,13 +212,11 @@ await desktopTest('desktop-live', async ({ root, env }) => {
         ).catch(() => false);
         if (ready) {
           const sent = await ask('请只回复 DESKQUEUEOK');
+          await waitFor('Desktop writer route', async () => (await assistant()).mode === 'queue');
           await replied(sent, 'DESKQUEUEOK');
-          const wake = await assistant();
-          console.log('Desktop writer route', wake.mode);
-          assert.equal(wake.mode, 'queue');
           assert.equal((await messages()).filter((m) => m.role === 'bot').length, 1);
           const userTurns = await history(call, branch);
-          const groupTasks = userTurns.filter((t) => body(t).includes('【同频'));
+          const groupTasks = userTurns.filter(isGroupTurn);
           assert.equal(groupTasks.length, 1);
           assert.ok(done(groupTasks[0]) && groupTasks[0].id);
           assert.equal(entries(groupTasks[0]).length, 1);
@@ -234,16 +234,16 @@ await desktopTest('desktop-live', async ({ root, env }) => {
       await privateTurn(call, source, '只回复 PRIVATEOK，禁止调用工具。', 'PRIVATEOK');
       await replied(one, marker);
       await replied(two, 'SECONDOK');
-      assert.equal((await history(call, source)).filter((t) => body(t).includes('【同频')).length, 0);
+      assert.equal((await history(call, source)).filter(isGroupTurn).length, 0);
       console.log('PASS two consecutive mentions and a simultaneous private turn on source');
       await waitFor('idle branch', async () => (await assistant()).state === 'idle');
       const before = await history(call, branch);
-      const groupTurns = (turns) => turns.filter((t) => body(t).includes('【同频'));
+      const groupTurns = (turns) => turns.filter(isGroupTurn);
       assert.equal(groupTurns(before).length, 2);
       await call('thread/resume', { threadId: branch, excludeTurns: true });
       const third = await ask('请只回复 QUEUEOK');
+      await waitFor('external writer route', async () => (await assistant()).mode === 'queue');
       await replied(third, 'QUEUEOK');
-      assert.equal((await assistant()).mode, 'queue');
       await delay(300);
       const interjected = await ask('请简要续写一段约三百字的小故事，用于中途校验');
       const active = await waitFor('queued turn accepted', async () =>
@@ -264,7 +264,7 @@ await desktopTest('desktop-live', async ({ root, env }) => {
       console.log('PASS queueing and zero posts for an interjected turn');
       await quit();
       await post(client, '@' + name + ' 离线时的点名不应补答');
-      await launch();
+      await launch({ requireFocus });
       await open(room);
       await waitFor('restored', async () => (await assistant()).enabled);
       assert.equal((await binding()).thread, branch);

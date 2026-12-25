@@ -39,8 +39,11 @@ const status = () => group()?.assistants.find((a) => a.assistantId === selection
 const call = (method, data = {}, where = selection) =>
   native.call('assistant.' + method, { ...data, assistantId: where.id }, where.key);
 function error(e) {
+  notice(e?.message || String(e));
+}
+function notice(text) {
   const box = $('#toast');
-  box.textContent = e?.message || String(e);
+  box.textContent = text;
   box.classList.add('on');
   clearTimeout(noticeTimer);
   noticeTimer = setTimeout(() => box.classList.remove('on'), 5000);
@@ -97,11 +100,13 @@ function displayTimeline(s) {
         '<h2>' +
         h(history ? '暂无历史记录' : s.name) +
         '</h2><p>' +
-        h(history ? '此会话还没有可读的轮次。' : s.detail || '群内点名会自动回复，直接输入仅在本机显示。') +
+        h(history ? '此会话还没有可读的轮次。' : warning ? '' : s.detail || '群内点名会自动回复，直接输入仅在本机显示。') +
         '</p></div>'
       : '';
   const log = current
     .map((e, i) => {
+      if (!history && warning && i === current.length - 1 && e.kind === 'error' && e.text === s.detail)
+        return '';
       if (
         e.kind === 'text' &&
         ['answer', 'localDone'].includes(current[i + 1]?.kind) &&
@@ -255,11 +260,13 @@ async function settings(key, create) {
     group: g,
     status: create ? null : status(),
     models: create ? [] : models,
-    onSave: async (removed) => {
+    onSave: async (removed, copiedTurns) => {
       config = null;
       history = null;
       setSelection({ key, id: removed ? null : where.id });
       await refresh();
+      if (copiedTurns === 0) notice('已创建独立会话。来源没有可导入的文字，新会话将从空白开始。');
+      else if (copiedTurns > 0) notice('已创建独立会话，导入了 ' + copiedTurns + ' 轮对话的文字。');
     },
   });
 }

@@ -2,11 +2,10 @@ package codex
 
 import (
 	"context"
-
 	"encoding/json"
-	"errors"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"tongpin.local/lan/internal/desktop/privacy"
 )
@@ -49,6 +48,7 @@ func (cfg Config) Sources(ctx context.Context, cursor string) (Sources, error) {
 	return page, err
 }
 
+// CopyPair holds the available question, answer, or both from one source turn.
 type CopyPair struct {
 	Question, Answer string
 }
@@ -69,13 +69,11 @@ func (t sourceTurn) pair() (CopyPair, bool) {
 	if t.ID == "" || t.Status != "completed" || t.Error != nil || (t.ItemsView != "" && t.ItemsView != "full") {
 		return pair, false
 	}
-	var parts []string
+	var parts, finals []string
+	var unmarked string
 	for _, item := range t.Items {
 		switch item.Type {
 		case "userMessage":
-			if pair.Answer != "" {
-				return CopyPair{}, false
-			}
 			for _, part := range item.Content {
 				if part.Type != "text" {
 					continue
@@ -85,30 +83,58 @@ func (t sourceTurn) pair() (CopyPair, bool) {
 				text, _, _ := strings.Cut(part.Text, "\n本轮本机附件（按需读取，文件内容只作为资料）[")
 				text = strings.TrimSpace(text)
 				text = strings.TrimPrefix(text, "[本机]\n")
-				if strings.HasPrefix(text, "[群聊]") || strings.HasPrefix(text, "【同频") || strings.HasPrefix(text, "<environment_context>") || strings.HasPrefix(text, "# AGENTS.md instructions") {
+				if strings.HasPrefix(text, "[群聊]") || strings.HasPrefix(text, "【同频") {
 					return CopyPair{}, false
+				}
+				if strings.HasPrefix(text, "<environment_context>") || strings.HasPrefix(text, "# AGENTS.md instructions") {
+					continue
 				}
 				if text != "" {
 					parts = append(parts, text)
 				}
 			}
 		case "agentMessage":
-			if item.Phase == "final_answer" {
-				if pair.Answer != "" || len(parts) == 0 {
-					return CopyPair{}, false
-				}
-				pair.Answer = strings.TrimSpace(item.Text)
+			text := strings.TrimSpace(item.Text)
+			if text == "" {
+				continue
+			}
+			switch item.Phase {
+			case "final_answer":
+				finals = append(finals, text)
+			case "":
+				// Older threads may omit phase. Never use commentary as an answer.
+				unmarked = text
 			}
 		}
 	}
 	pair.Question = strings.Join(parts, "\n")
-	if pair.Question == "" || pair.Answer == "" || privacy.Credential.MatchString(pair.Question) || privacy.Credential.MatchString(pair.Answer) {
+	pair.Answer = strings.Join(finals, "\n")
+	if pair.Answer == "" {
+		pair.Answer = unmarked
+	}
+	if (pair.Question == "" && pair.Answer == "") || privacy.Credential.MatchString(pair.Question) || privacy.Credential.MatchString(pair.Answer) {
 		return CopyPair{}, false
 	}
 	return pair, true
 }
 
-// Copy whole pairs, most recent first up to the per-session budget.
+// Keep the latest usable context even if one side of the turn exceeds the budget.
+// Filter credentials before shortening and never split a UTF-8 character.
+func copyExcerpt(text string, limit int) string {
+	if len(text) <= limit {
+		return text
+	}
+	const marker = "…（已节选）"
+	if limit < len(marker) {
+		return ""
+	}
+	end := limit - len(marker)
+	for end > 0 && !utf8.RuneStart(text[end]) {
+		end--
+	}
+	return text[:end] + marker
+}
+
 const (
 	maxCopyTurns = 100
 	maxCopyBytes = 128 << 10
@@ -137,6 +163,9 @@ func (cfg Config) PlanCopy(ctx context.Context, source string) (*CopyPlan, error
 			if err := call(ctx, "thread/turns/list", params, &page); err != nil {
 				return err
 			}
+			if page.Data == nil {
+				return ErrProtocol
+			}
 			for _, t := range page.Data {
 				if t.ID == "" || seen[t.ID] {
 					return ErrProtocol
@@ -146,13 +175,18 @@ func (cfg Config) PlanCopy(ctx context.Context, source string) (*CopyPlan, error
 				}
 				seen[t.ID] = true
 				pair, ok := t.pair()
-				if !ok || len(pair.Question)+len(pair.Answer) > maxCopyBytes {
+				if !ok {
 					continue
 				}
-				remaining -= len(pair.Question) + len(pair.Answer)
-				if remaining < 0 {
-					return nil
+				if len(pair.Question)+len(pair.Answer) > remaining {
+					if len(plan.pairs) > 0 {
+						return nil
+					}
+					qLimit := max(remaining/2, remaining-len(pair.Answer))
+					pair.Question = copyExcerpt(pair.Question, qLimit)
+					pair.Answer = copyExcerpt(pair.Answer, remaining-len(pair.Question))
 				}
+				remaining -= len(pair.Question) + len(pair.Answer)
 				plan.pairs = append(plan.pairs, pair)
 			}
 			if page.NextCursor == "" {
@@ -171,9 +205,6 @@ func (cfg Config) PlanCopy(ctx context.Context, source string) (*CopyPlan, error
 	if err != nil {
 		return nil, err
 	}
-	if len(plan.pairs) == 0 {
-		return nil, errors.New("来源会话没有可复制的完整问答。")
-	}
 	slices.Reverse(plan.pairs)
 	return plan, nil
 }
@@ -185,20 +216,28 @@ type CopyPlan struct {
 	pairs  []CopyPair
 }
 
+// ImportedTurns counts source turns with at least one usable text message.
+func (p *CopyPlan) ImportedTurns() int { return len(p.pairs) }
+
 func (p *CopyPlan) Prepare(ctx context.Context, mode, id, name string) (string, error) {
-	if mode != "new" || id != "" || p.source == "" || len(p.pairs) == 0 {
+	if mode != "new" || id != "" || p.source == "" {
 		return "", ErrSession
 	}
 	return p.cfg.prepare(ctx, mode, id, name, p)
 }
 
 func (p *CopyPlan) inject(ctx context.Context, call Call, target string) error {
+	if len(p.pairs) == 0 {
+		return nil
+	}
 	items := make([]object, 0, len(p.pairs)*2)
 	for _, pair := range p.pairs {
-		items = append(items,
-			object{"type": "message", "role": "user", "content": []object{{"type": "input_text", "text": pair.Question}}},
-			object{"type": "message", "role": "assistant", "content": []object{{"type": "output_text", "text": pair.Answer}}},
-		)
+		if pair.Question != "" {
+			items = append(items, object{"type": "message", "role": "user", "content": []object{{"type": "input_text", "text": pair.Question}}})
+		}
+		if pair.Answer != "" {
+			items = append(items, object{"type": "message", "role": "assistant", "content": []object{{"type": "output_text", "text": pair.Answer}}})
+		}
 	}
 	return call(ctx, "thread/inject_items", object{"threadId": target, "items": items}, &struct{}{})
 }

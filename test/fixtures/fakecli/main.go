@@ -184,6 +184,9 @@ func (f fixture) call(dir string, req request, d *dialog) (object, object) {
 		case "thread/name/set":
 			return object{}, nil
 		case "thread/resume":
+			if _, err := os.Stat(filepath.Join(base, "archived")); err == nil {
+				return fail(-32600, "session "+s.Branch+" is archived. Run the unarchive command first.")
+			}
 			if _, err := os.Stat(filepath.Join(base, "external")); err == nil {
 				return fail(-32600, "thread "+s.Branch+" already has an active writer")
 			}
@@ -233,7 +236,7 @@ func (f fixture) call(dir string, req request, d *dialog) (object, object) {
 			switch {
 			case strings.HasPrefix(prompt, "【同频分组】"):
 				answer = "[[1,2]]"
-			case strings.Contains(prompt, "questions 的全部问题一次回答"):
+			case strings.HasPrefix(prompt, "[群聊]") && strings.Contains(prompt, "[问题1 source=") && strings.Contains(prompt, "[问题2 source="):
 				answer = "合并答复：采样率为 100 MHz，周期为 10 ns。"
 			}
 			items = append(items, object{"type": "agentMessage", "phase": "final_answer", "text": answer})

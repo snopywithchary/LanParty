@@ -105,6 +105,9 @@ async function backlog(s) {
     [first.text, second.text],
   );
   assert.equal(plans[0].items.at(-1).text, '[[1,2]]');
+  const prompt = records.at(-1).items[0].content[0].text;
+  assert.match(prompt, /\[问题1 source=\d+\]\n采样时钟的频率是多少？/);
+  assert.match(prompt, /\[问题2 source=\d+\]\n这个采样时钟的周期是多少？/);
   assert.equal(records.at(-1).items.at(-1).text, combined);
   if (await page.locator('#newMessages').isVisible()) await click('bottom');
   await row.scrollIntoViewIfNeeded();
@@ -112,6 +115,30 @@ async function backlog(s) {
   console.log(
     'PASS held first turn, restart during grouping, one grouping decision, one merged reply quoting the first queued question',
   );
+}
+
+async function archiveRecovery(s) {
+  const flag = join(s.dir, 'archived');
+  await writeFile(flag, '');
+  const sent = await question(s, 8);
+  await page.locator('#wake[data-state=error]').waitFor();
+  const { studio, key } = await assistantWindow();
+  await studio.locator('[data-group="' + key + '"] .studio-choice').filter({ hasText: s.bot }).click();
+  const feed = studio.locator('.turn-feed');
+  const retry = feed.locator('[data-do=retry]');
+  await retry.waitFor();
+  const detail = await feed.innerText();
+  assert.equal(detail.split('助手绑定的会话已归档').length, 2);
+  assert.match(detail, /取消归档.*恢复队列.*无需重发/);
+  assert.doesNotMatch(detail, /检查会话与登录|等待重新投递/);
+  await check(s, 7);
+  await rm(flag);
+  await retry.click();
+  await expectAnswer(s, 8, sent);
+  await retry.waitFor({ state: 'hidden' });
+  await check(s, 8);
+  assert.doesNotMatch(JSON.stringify(await history(s.client)), /取消归档|恢复队列/);
+  console.log('PASS archived thread paused before submission and resumed once without a public error');
 }
 
 await desktopTest('desktop-assistant', async (fixture) => {
@@ -136,7 +163,7 @@ await desktopTest('desktop-assistant', async (fixture) => {
   await delay(220);
   await ask(a, 1);
   assert.doesNotMatch(JSON.stringify(await turns(a)), /无点名消息|未获授权的点名|尚未设置助手也可以聊天/);
-  assert.doesNotMatch(JSON.stringify(await history(a.client)), /已确认的答复|不导入的答复/);
+  assert.doesNotMatch(JSON.stringify(await history(a.client)), /复制 <示例>|第一条答复|第二个问题|第二条答复/);
   await page
     .locator('#log .msg.assistant')
     .filter({ hasText: a.reply + ' #1' })
@@ -215,6 +242,7 @@ await desktopTest('desktop-assistant', async (fixture) => {
   await check(a, 4);
   await screenshot('restored');
   await backlog(a);
+  await archiveRecovery(a);
   await check(b, 3);
   await quit();
   console.log('PASS interjection blocked, disable removes registration, other room still answers');

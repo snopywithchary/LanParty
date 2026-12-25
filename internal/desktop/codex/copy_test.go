@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"tongpin.local/lan/internal/desktop/task"
 )
@@ -51,5 +52,72 @@ func TestCopyDoesNotBindPartialThread(t *testing.T) {
 	cfg.DynamicTools = task.GroupTools()
 	if _, err := cfg.PlanCopy(t.Context(), "source"); !errors.Is(err, ErrProject) || strings.Contains(methods(t, cfg), "thread/turns/list") {
 		t.Fatal("read source outside project", err)
+	}
+}
+
+func TestCopyWithoutCompletePair(t *testing.T) {
+	for _, scenario := range []string{"copy-empty", "copy-filtered"} {
+		t.Run(scenario, func(t *testing.T) {
+			cfg := server(t, scenario)
+			cfg.DynamicTools = task.GroupTools()
+			plan, err := cfg.PlanCopy(t.Context(), "source")
+			if err != nil {
+				t.Fatal(err)
+			}
+			id, err := plan.Prepare(t.Context(), "new", "", "助手")
+			trace := methods(t, cfg)
+			if err != nil || id != "branch" || plan.ImportedTurns() != 0 || strings.Count(trace, "thread/start") != 1 || strings.Contains(trace, "thread/inject_items") || strings.Contains(trace, "turn/start") {
+				t.Fatal("expected independent empty thread with tools", trace, err)
+			}
+		})
+	}
+}
+
+func TestCopyTextWithoutPhaseOrPair(t *testing.T) {
+	for _, tc := range []struct{ scenario, question, answer string }{
+		{"copy-unmarked", "来源问题", "可用答复"},
+		{"copy-question", "只有问题", ""},
+		{"copy-answer", "", "只有答复"},
+		{"copy-mixed", "普通正文", "最终答复"},
+	} {
+		t.Run(tc.scenario, func(t *testing.T) {
+			cfg := server(t, tc.scenario)
+			cfg.DynamicTools = task.GroupTools()
+			plan, err := cfg.PlanCopy(t.Context(), "source")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(plan.pairs) != 1 || plan.pairs[0].Question != tc.question || plan.pairs[0].Answer != tc.answer {
+				t.Fatal("wrong imported text")
+			}
+			if _, err = plan.Prepare(t.Context(), "new", "", "助手"); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestCopyOversizeTurn(t *testing.T) {
+	cfg := server(t, "copy-long")
+	cfg.DynamicTools = task.GroupTools()
+	plan, err := cfg.PlanCopy(t.Context(), "source")
+	if err != nil || plan.ImportedTurns() != 1 {
+		t.Fatal("expected excerpt", err)
+	}
+	p := plan.pairs[0]
+	if !utf8.ValidString(p.Question) || !strings.HasSuffix(p.Question, "…（已节选）") || len(p.Question)+len(p.Answer) > maxCopyBytes || p.Answer != "最终答复" {
+		t.Fatal("wrong excerpt")
+	}
+	if copyExcerpt("很长的消息", 1) != "" {
+		t.Fatal("insufficient room for marker")
+	}
+}
+
+func TestCopyInvalidPageDoesNotCreateBlankThread(t *testing.T) {
+	cfg := server(t, "copy-malformed")
+	cfg.DynamicTools = task.GroupTools()
+	plan, err := cfg.PlanCopy(t.Context(), "source")
+	if !errors.Is(err, ErrProtocol) || plan != nil || strings.Contains(methods(t, cfg), "thread/start") {
+		t.Fatal("invalid source was silently accepted", err)
 	}
 }

@@ -667,3 +667,67 @@ func TestIsolatedQueuedApproval(t *testing.T) {
 		t.Fatal("queued request or response mismatch", err, calls.Load())
 	}
 }
+
+func TestIsolatedArchiveRecovery(t *testing.T) {
+	cfg, calls := isolatedServer(t, nil)
+	cfg.DynamicTools = task.GroupTools()
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+	id, err := cfg.Prepare(ctx, "new", "", "归档测试")
+	if err != nil {
+		t.Fatal(err)
+	}
+	opt := Options{Settings: Settings{Reviewer: "user", Sandbox: "readOnly"}}
+	rt := NewRuntime(cfg, nil)
+	defer rt.Close()
+	if _, err = rt.Ask(ctx, id, "Synthetic seed", opt); err != nil {
+		t.Fatal("seed", err)
+	}
+	rt.Close()
+	change := func(method string) {
+		t.Helper()
+		if err := cfg.withServer(ctx, func(call Call) error {
+			return call(ctx, method, object{"threadId": id}, &struct{}{})
+		}); err != nil {
+			t.Fatal(method, err)
+		}
+	}
+	change("thread/archive")
+	blocked := opt
+	blocked.Save = func(TurnRef) error { t.Error("archived task was submitted"); return nil }
+	const question = "Synthetic queued request"
+	if _, err = rt.Ask(ctx, id, question, blocked); !errors.Is(err, ErrArchived) || calls.Load() != 1 {
+		t.Fatalf("archive not detected before submit: %v calls=%d", err, calls.Load())
+	}
+	rt.Close()
+	change("thread/unarchive")
+	answer, err := rt.Ask(ctx, id, question, opt)
+	if err != nil || answer.Text != "LOCAL_2" || calls.Load() != 2 {
+		t.Fatalf("resume failed: %v calls=%d", err, calls.Load())
+	}
+}
+
+func TestIsolatedCopyEmptySource(t *testing.T) {
+	cfg, calls := isolatedServer(t, nil)
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+	source, err := cfg.Prepare(ctx, "new", "", "空白来源")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.DynamicTools = task.GroupTools()
+	plan, err := cfg.PlanCopy(ctx, source)
+	if err != nil || plan.ImportedTurns() != 0 {
+		t.Fatal("expected a readable empty source", err)
+	}
+	copyID, err := plan.Prepare(ctx, "new", "", "独立副本")
+	if err != nil || copyID == source || calls.Load() != 0 {
+		t.Fatal("empty copy unexpectedly used the source or model", err)
+	}
+	rt := NewRuntime(cfg, nil)
+	defer rt.Close()
+	answer, err := rt.Ask(ctx, copyID, "First question", Options{Settings: Settings{Reviewer: "user", Sandbox: "readOnly"}})
+	if err != nil || answer.Text != "LOCAL_1" || calls.Load() != 1 {
+		t.Fatal("first question on copy", err)
+	}
+}
