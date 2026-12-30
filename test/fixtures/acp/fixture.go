@@ -124,6 +124,10 @@ func Run(dir string, f Fixture) {
 		case "session/list":
 			result["sessions"] = rows
 		case "session/new", "session/resume":
+			if req.Method == "session/resume" && exists(filepath.Join(branch, "writer-busy")) {
+				problem = object{"code": -32600, "message": "private", "data": object{"reason": "thread_active_writer"}}
+				break
+			}
 			if branch == "" || p.SessionID == session.Source && p.SessionID != "" {
 				panic("wrong scope")
 			}

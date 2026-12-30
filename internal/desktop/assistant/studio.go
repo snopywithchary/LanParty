@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"tongpin.local/lan/internal/desktop/codex"
+	"tongpin.local/lan/internal/desktop/privacy"
 	"tongpin.local/lan/internal/desktop/share"
 	"tongpin.local/lan/internal/desktop/task"
 	"tongpin.local/lan/internal/desktop/wake"
@@ -39,15 +40,31 @@ func (s *studio) reset() {
 func (s *studio) append(e codex.Event) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+event:
 	switch e.Kind {
 	case "approval", "question":
 		s.prompts = append(s.prompts, e)
 	case "resolved":
 		s.prompts = slices.DeleteFunc(s.prompts, func(p codex.Event) bool { return p.ID == e.ID })
 	default:
+		if e.Kind == "tool" {
+			for i := len(s.events) - 1; i >= 0; i-- {
+				prev := s.events[i]
+				if prev.Kind == "input" {
+					break
+				}
+				if prev.Kind == "tool" && prev.ID == e.ID {
+					s.events[i] = e
+					break event
+				}
+			}
+		}
 		n := len(s.events)
-		if n > 0 && (e.Kind == "text" || e.Kind == "output") && s.events[n-1].Kind == e.Kind && s.events[n-1].ID == e.ID && len(s.events[n-1].Text)+len(e.Text) <= 64000 {
+		if n > 0 && (e.Kind == "text" || e.Kind == "output" || e.Kind == "summary") && s.events[n-1].Kind == e.Kind && s.events[n-1].ID == e.ID && len(s.events[n-1].Text)+len(e.Text) <= 64000 {
 			s.events[n-1].Text += e.Text
+			if e.Kind == "summary" && privacy.Credential.MatchString(s.events[n-1].Text) {
+				s.events[n-1].Text = "（含疑似凭据，内容已隐藏）"
+			}
 		} else {
 			s.events = append(s.events, e)
 			if len(s.events) > 350 {

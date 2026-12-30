@@ -83,7 +83,17 @@ func (c *Controller) register(setup context.Context, conn *connection, cfg bindi
 	r.shares.scope = rand.Text()
 	r.rules = wake.Config{Name: cfg.Name, UID: protocol.AssistantUID(c.account.MemberID, cfg.ID), AllMembers: cfg.AllMembers, Members: c.hooks.Members,
 		Run: r.reply, Group: r.group, Report: r.queueReport, Rate: &c.rate, Policy: r.policy,
-		Changed: func(n int, paused bool) { c.update(func(s *Status) { s.Queued = n; s.Paused = paused }) }}
+		Changed: func(n int, paused bool) {
+			c.update(func(s *Status) {
+				s.Queued, s.Paused = n, paused
+				if !paused || n == 0 {
+					if s.WriterBusy {
+						s.State, s.Detail = "idle", ""
+					}
+					s.WriterBusy = false
+				}
+			})
+		}}
 	r.rules.Storage, _ = c.store.(wake.Storage)
 	r.queue = wake.New(ctx, r.rules)
 	if err := r.queue.Restore(true); err != nil {
@@ -283,7 +293,7 @@ func (r *run) report(state, detail string) {
 		r.c.update(func(s *Status) { s.Detail = detail })
 		return
 	}
-	if state == "idle" && len(r.pending) > 0 && r.lastErr != nil {
+	if state == "idle" && (len(r.pending) > 0 || r.c.snapshot().WriterBusy) && r.lastErr != nil {
 		state = "error"
 	}
 	if state == "error" && r.lastErr != nil {
@@ -307,7 +317,10 @@ func (r *run) report(state, detail string) {
 			detail = "群已断线，本机任务仍可执行"
 		}
 	}
-	r.c.update(func(s *Status) { s.State, s.Detail = state, detail })
+	r.c.update(func(s *Status) {
+		s.State, s.Detail = state, detail
+		s.WriterBusy = state == "error" && r.lastErr == codex.ErrWriterBusy && s.Paused && s.Queued > 0 && s.Pending == 0
+	})
 	if r.groupBusy.Swap(groupBusy) != groupBusy {
 		ctx, cancel := context.WithTimeout(r.ctx, 4*time.Second)
 		defer cancel()
@@ -470,6 +483,8 @@ func (r *run) reply(ctx context.Context, batch []wake.Message, _ *wake.Invite) (
 	defer func() {
 		r.lastErr = err
 		switch {
+		case errors.Is(err, codex.ErrWriterBusy) && errors.Is(err, wake.ErrDeferred):
+			r.lastErr = codex.ErrWriterBusy
 		case errors.Is(err, codex.ErrAccount):
 			r.lastErr = codex.ErrAccount
 		case errors.Is(err, codex.ErrArchived):

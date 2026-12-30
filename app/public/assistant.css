@@ -338,6 +338,18 @@
   cursor: pointer;
   list-style: none;
 }
+.process summary b,
+.process summary svg {
+  flex-shrink: 0;
+}
+.process summary span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.turn-error button {
+  margin: 6px 4px 0 0;
+}
 .process[open] summary svg {
   transform: rotate(90deg);
 }

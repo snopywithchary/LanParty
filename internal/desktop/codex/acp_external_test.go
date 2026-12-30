@@ -3,6 +3,7 @@ package codex_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -37,7 +38,8 @@ func TestInstalledACP(t *testing.T) {
 	for _, k := range []string{"OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_CONFIG", "CODEX_PATH"} {
 		t.Setenv(k, "")
 	}
-	var count, tools atomic.Int32
+	var count, tools, toolEvents atomic.Int32
+	var checkWriter func()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/responses" {
 			http.NotFound(w, r)
@@ -46,6 +48,9 @@ func TestInstalledACP(t *testing.T) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		raw, _ := io.ReadAll(r.Body)
 		if count.Add(1) == 1 {
+			if checkWriter != nil {
+				checkWriter()
+			}
 			for _, event := range []string{
 				`{"type":"response.created","response":{"id":"tool"}}`,
 				`{"type":"response.output_item.done","item":{"type":"function_call","name":"get_group_messages","namespace":"mcp__tongpin","arguments":"{}","call_id":"call-test","id":"t1"}}`,
@@ -102,9 +107,29 @@ wire_api = "responses"
 	if _, err := cfg.Inspect(ctx, id); err != nil {
 		t.Errorf("empty session: %v", err)
 	}
+	if bundled {
+		// The first client is inside a turn. The second must not checkpoint or send.
+		checkWriter = func() {
+			second := codex.NewRuntime(cfg, nil)
+			defer second.Close()
+			_, err := second.Ask(ctx, id, "不可投递", codex.Options{Save: func(codex.TurnRef) error {
+				t.Error("writer collision reached checkpoint")
+				return codex.ErrMismatch
+			}})
+			if !errors.Is(err, codex.ErrWriterBusy) {
+				t.Errorf("writer collision: %v", err)
+			}
+			if count.Load() != 1 {
+				t.Error("writer conflict triggered another model request")
+			}
+		}
+	}
 	var rt *codex.Runtime
 	rt = codex.NewRuntime(cfg, func(e codex.Event) {
 		t.Log("event", e.Kind, e.Method)
+		if e.Kind == "tool" {
+			toolEvents.Add(1)
+		}
 		if e.Kind == "approval" {
 			go func() {
 				if err := rt.Respond(ctx, e.ID, "accept", nil); err != nil {
@@ -121,6 +146,9 @@ wire_api = "responses"
 		tools.Add(1)
 		return codex.ToolResult{Text: "sample-message"}, nil
 	}})
+	if toolEvents.Load() == 0 {
+		t.Error("missing local tool activity")
+	}
 	if tools.Load() != 1 || err != nil || ans.Text != "合成应答" {
 		t.Fatalf("resume and prompt %v %d tools=%d", err, len(ans.Text), tools.Load())
 	}

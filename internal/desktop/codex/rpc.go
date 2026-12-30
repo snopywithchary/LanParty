@@ -23,6 +23,7 @@ var (
 	ErrDisconnected = errors.New("ACP 已断开，本次不自动重投")
 	ErrProtocol     = errors.New("ACP 响应异常，本次不自动重投")
 	ErrUnsupported  = errors.New("当前适配器缺少所需的 ACP 能力，请检查版本")
+	ErrWriterBusy   = errors.New("会话被占用，本次消息尚未发送，队列已暂停。请在 ChatGPT Desktop、终端或 IDE 中关闭该会话，释放后点「重试原会话」。")
 	ErrRequest      = errors.New("ACP 请求失败，请检查会话与登录状态")
 	ErrTimeout      = errors.New("ACP 请求超时，本次不自动重投")
 )
@@ -31,6 +32,7 @@ var (
 type rpcError struct {
 	Code    int
 	Message string
+	Data    json.RawMessage
 }
 
 func (e *rpcError) Error() string { return e.Unwrap().Error() }
@@ -45,6 +47,12 @@ func accountError(message string) bool {
 }
 
 func (e *rpcError) Unwrap() error {
+	if e.Code == -32600 {
+		var data struct{ Reason string }
+		if json.Unmarshal(e.Data, &data) == nil && data.Reason == "thread_active_writer" {
+			return ErrWriterBusy
+		}
+	}
 	if accountError(e.Message) {
 		return ErrAccount
 	}
@@ -89,15 +97,16 @@ type outgoing struct {
 }
 
 type connection struct {
-	mu      sync.Mutex
-	seq     int
-	wait    map[int]chan frame
-	done    chan struct{}
-	err     error
-	stop    sync.Once
-	writes  chan outgoing
-	handler func(*connection, frame) bool
-	close   func()
+	mu       sync.Mutex
+	seq      int
+	wait     map[int]chan frame
+	done     chan struct{}
+	err      error
+	stop     sync.Once
+	writes   chan outgoing
+	handler  func(*connection, frame) bool
+	close    func()
+	writerID string // Set only after session setup acquired this thread.
 }
 
 func (s *connection) fail(err error) {
@@ -256,7 +265,34 @@ func (s *connection) call(parent context.Context, method string, params, dst any
 	return nil
 }
 
-func (s *connection) Close() { s.stop.Do(s.close) }
+// A session has one writer. Only track our own shutdown, never wait for
+// another application's lifetime or delay unrelated sessions.
+var releasingWriters sync.Map // thread ID -> chan struct{}
+
+func (s *connection) Close() {
+	s.stop.Do(func() {
+		if id := s.writerID; id != "" {
+			done := make(chan struct{})
+			releasingWriters.Store(id, done)
+			defer releasingWriters.CompareAndDelete(id, done)
+			defer close(done)
+		}
+		s.close()
+	})
+}
+
+func waitForWriterRelease(ctx context.Context, id string) error {
+	if done, ok := releasingWriters.Load(id); ok {
+		timer := time.NewTimer(10 * time.Second)
+		defer timer.Stop()
+		select {
+		case <-done.(chan struct{}):
+		case <-timer.C:
+		case <-ctx.Done():
+		}
+	}
+	return ctx.Err()
+}
 
 func (cfg Config) launch(cmd *exec.Cmd, handler func(*connection, frame) bool) (*connection, error) {
 	cmd.Dir = cfg.CWD

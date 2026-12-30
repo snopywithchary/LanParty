@@ -110,6 +110,7 @@ type acpSession struct {
 	ctx        context.Context
 	text       strings.Builder
 	message    string
+	displays   map[string]*toolDisplay
 	tools      map[string]string
 	order      []string
 	unsafe     bool
@@ -157,7 +158,7 @@ func (a *acpSession) open(ctx context.Context) (*connection, error) {
 	err = c.call(ctx, "initialize", object{
 		"protocolVersion":    1,
 		"clientInfo":         object{"name": "tongpin", "version": version.Number},
-		"clientCapabilities": object{"_meta": object{"jetbrains": object{"air": air}}},
+		"clientCapabilities": object{"_meta": object{"jetbrains": object{"air": air}, "terminal_output_delta": true}},
 	}, &a.caps)
 	caps := a.caps.AgentCapabilities
 	session := caps.SessionCapabilities
@@ -246,7 +247,15 @@ func (a *acpSession) setup(ctx context.Context, c *connection, id string) error 
 			CurrentValue any
 		}
 	}
-	if err := c.call(ctx, method, params, &result); err != nil {
+	err := c.call(ctx, method, params, &result)
+	// Only retry opening an existing thread. No prompt has been checkpointed or sent yet.
+	if id != "" && errors.Is(err, ErrWriterBusy) {
+		if err := waitForWriterRelease(ctx, id); err != nil {
+			return err
+		}
+		err = c.call(ctx, method, params, &result)
+	}
+	if err != nil {
 		return err
 	}
 	if id == "" {
@@ -255,6 +264,7 @@ func (a *acpSession) setup(ctx context.Context, c *connection, id string) error 
 	if id == "" || result.SessionID != "" && result.SessionID != id {
 		return ErrMismatch
 	}
+	c.writerID = id
 	a.mu.Lock()
 	a.id = id
 	a.mu.Unlock()
@@ -442,6 +452,10 @@ func (r *Runtime) askACP(ctx context.Context, id, text string, o Options) (Answe
 			a.mu.Unlock()
 			a.workers.Wait()
 			if err != nil {
+				if errors.Is(err, ErrWriterBusy) {
+					// A prompt already left this client. Require receipt review.
+					return Answer{}, ErrUnconfirmed
+				}
 				if errors.Is(err, ErrAccount) && a.message == "" && len(a.consumed) == 0 {
 					return Answer{}, ErrAccountRejected
 				}
@@ -485,13 +499,9 @@ func (a *acpSession) handle(c *connection, f frame) bool {
 	}
 	var p struct {
 		SessionID string
-		Update    struct {
-			SessionUpdate, ToolCallID, Kind, Status, MessageID string
-			Meta                                               airMeta `json:"_meta"`
-			Content                                            json.RawMessage
-		}
-		ToolCall struct{ Title string }
-		Options  []struct{ Kind, OptionID string }
+		Update    acpUpdate
+		ToolCall  struct{ Title string }
+		Options   []struct{ Kind, OptionID string }
 	}
 	if json.Unmarshal(f.Params, &p) != nil {
 		return false
@@ -558,6 +568,11 @@ func (a *acpSession) handle(c *connection, f frame) bool {
 			r.emit(Event{Kind: "progress", Method: "running"})
 		}
 	case "agent_thought_chunk":
+		// Only user-facing ACP text blocks, never raw reasoning or model metadata.
+		var block struct{ Type, Text string }
+		if json.Unmarshal(u.Content, &block) == nil && block.Type == "text" && block.Text != "" {
+			r.emit(Event{Kind: "summary", ID: u.MessageID, Text: displayText(block.Text)})
+		}
 		if len(a.order) == 0 {
 			r.emit(Event{Kind: "progress", Method: "think"})
 		}
@@ -566,6 +581,7 @@ func (a *acpSession) handle(c *connection, f frame) bool {
 		if key == "" {
 			break
 		}
+		a.showTool(u)
 		if u.Status == "completed" || u.Status == "failed" {
 			delete(a.tools, key)
 			a.order = slices.DeleteFunc(a.order, func(id string) bool { return id == key })

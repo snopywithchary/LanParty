@@ -81,6 +81,7 @@ export function state(s) {
   if (s.waiting) return s.waiting === 'question' ? '等待回答' : '等待审批';
   if (s.state === 'busy') return s.target === 'group' ? '判断分组' : '执行中';
   if (s.pending) return '待核对';
+  if (s.writerBusy) return '会话被占用';
   if (s.state === 'error') return '需要检查';
   if (s.paused) return '队列已暂停';
   return s.registered ? '空闲' : '群已断线';
@@ -125,7 +126,7 @@ export function sidebar(groups, selected) {
 
 export function heading(s, g, history) {
   if (!s) return `<strong>${h(g?.name || '项目助手')}</strong>`;
-  return `<div class="identity"><strong>${h(s.name)}</strong><small title="${h(s.detail)}">${h(g.name)} · ${s.enabled ? '已启用' : '未启用'} · ${state(s)} · ${modeName[s.mode] || '会话已释放'}</small></div>
+  return `<div class="identity"><strong>${h(s.name)}</strong><small title="${h(s.detail)}">${h(g.name)} · ${s.enabled ? '已启用' : '未启用'} · ${state(s)} · ${s.writerBusy ? '队列已暂停' : modeName[s.mode] || '会话已释放'}</small></div>
  <div class="head-actions">
  ${s.pending && s.state !== 'busy' ? button('review', '核对任务', 'RotateCw', 'secondary') : ''}
  ${button('history', history ? '当前会话' : '历史记录', history ? 'MessageCircle' : 'History')}
@@ -139,6 +140,12 @@ export function entry(e, index, history = false) {
     case 'user':
     case 'input':
       return `<article class="self-line"><small>${h(e.detail || '输入')}</small><div>${t}</div></article>`;
+    case 'summary':
+      return `<details class="process"><summary>${icon('ChevronRight', 14)}思考摘要</summary><pre>${t}</pre></details>`;
+    case 'tool': {
+      const status = { pending: '等待中', completed: '已完成', failed: '失败' }[e.method] || '执行中';
+      return `<details class="process"><summary>${icon('ChevronRight', 14)}<b>${h(status)}</b><span>${t || '工具调用'}</span></summary><pre>${h(e.detail || '暂无输出')}</pre></details>`;
+    }
     case 'item':
     case 'output':
     case 'diff':

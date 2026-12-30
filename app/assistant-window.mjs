@@ -132,7 +132,9 @@ function displayTimeline(s) {
         ? '<div class="turn-error">' +
           h(s.detail) +
           ' ' +
-          (s.enabled && !s.pending ? button('retry', '恢复队列', 'RotateCw', 'secondary') : '') +
+          (s.enabled && !s.pending
+            ? button('retry', s.writerBusy ? '重试原会话' : '恢复队列', 'RotateCw', 'secondary')
+            : '') +
           '</div>'
         : ''),
   );

@@ -21,6 +21,7 @@ type Status struct {
 	GroupTurn  string `json:"groupTurn,omitempty"`
 	ID         string `json:"assistantId"`
 	Queued     int    `json:"queued"`
+	WriterBusy bool   `json:"writerBusy,omitempty"`
 	Paused     bool   `json:"paused"`
 	Registered bool   `json:"registered"`
 	Target     string `json:"target"`
@@ -330,7 +331,7 @@ func (c *Controller) stop(revoke bool) {
 		defer cancel()
 		_, _ = conn.peer.Assistant(ctx, r.cfg.Version, "bot", encode(map[string]string{"assistantId": r.cfg.ID, "name": ""}))
 	}
-	c.update(func(s *Status) { s.Enabled = false; s.Mode = "" })
+	c.update(func(s *Status) { s.Enabled = false; s.Mode = ""; s.WriterBusy = false })
 }
 
 // Activation is serialized by op. Disable and leave must be able to cancel
