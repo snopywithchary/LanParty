@@ -219,7 +219,7 @@ func (e *endpoint) packet(transport, action string, data json.RawMessage) ([]byt
 	n := rawURL.EncodeToString(nonce[:])
 	sealed := box.SealAfterPrecomputation(nil, body, &nonce, &e.shared)
 	raw, err := json.Marshal(envelope{e.public, n, rawURL.EncodeToString(sealed)})
-	if err != nil || len(raw) > protocol.MaxHTTPPacket || (action != "filePut" && action != "job.complete" && len(raw) > 128<<10) {
+	if err != nil || len(raw) > protocol.MaxHTTPPacket || (action != "send" && action != "filePut" && action != "job.complete" && len(raw) > 128<<10) {
 		return nil, "", invalid
 	}
 	return raw, n, nil

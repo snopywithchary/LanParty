@@ -536,7 +536,7 @@ function start(data) {
  <div id="uploadStatus" hidden><span></span>${btn('cancelUpload', null, '取消上传', '', 'link').replace('data-do="cancelUpload"', 'id="cancelUpload"')}</div>
  <div id="fileTray" hidden></div>
  <div id="mdPreview" hidden aria-label="Markdown 实时预览"></div>
- <textarea id="draft" rows="2" maxlength="4000" placeholder="发送消息，输入 @ 点名成员或助手" aria-label="输入消息"></textarea>
+ <textarea id="draft" rows="2" placeholder="发送消息，输入 @ 点名成员或助手" aria-label="输入消息"></textarea>
  <div class="actions">${btn('at', 'AtSign', '', '点名成员或助手')}${btn('picture', 'Image', '', '发送图片')}${btn('attach', 'Paperclip', '', '发送文件（每条合计 50 MB）')}${btn('diagram-insert', 'Workflow', '', '插入 Mermaid 图表')}<button class="tiny" id="previewToggle" data-do="preview" type="button" title="Markdown 实时预览" aria-label="Markdown 实时预览">${ic('Eye')}</button><small>Enter 发送 · Shift + Enter 换行</small><span class="spacer"></span>${btn('send', 'SendHorizontal', '发送', '发送消息', 'primary')}</div>
  </section></main></div>`;
   const channel = client,
@@ -719,7 +719,7 @@ function paintDiscussion() {
         '<time>' +
         h(new Date(m.ts).toLocaleString('zh-CN', { hour12: false })) +
         '</time></header>' +
-        (m.text ? renderMarkdown(m.text) : '') +
+        (m.text ? messageBody(m.text) : '') +
         media.markup(m.files) +
         '</section>',
     )
@@ -842,6 +842,7 @@ function sync(data) {
   warn('#notice', room.online ? assistantNotice : room.problem || '正在尝试重新连接…');
   groupTasks?.sync(data.assistants);
   if (must) renderLog(bottom);
+  else updateProgress(bottom);
   draftState();
 }
 async function follow() {
@@ -851,6 +852,63 @@ async function follow() {
     if (!ctrl.signal.aborted) sync({ ...room, messages: [], discussion: null, ...patch });
   }, ctrl.signal);
 }
+const progressLabels = new Map(
+  Object.entries({
+    waiting: '⚪ 等待接收',
+    queued: '⏳ 已排队',
+    running: '🟢 正在处理',
+    think: '💭 正在思考',
+    search: '🔍 正在搜索',
+    read: '📖 正在读取',
+    execute: '💻 执行命令',
+    edit: '✏️ 正在修改',
+    fetch: '🌐 正在联网',
+    approval: '🟠 等待审批',
+    posting: '📤 正在回帖',
+    failed: '⚠️ 执行失败',
+    cancelled: '⛔ 已取消',
+    offline: '🔌 连接中断',
+  }),
+);
+function updateProgress(bottom) {
+  const log = $('#log');
+  if (!log) return;
+  const items = new Map();
+  for (const p of room.progress || []) {
+    if (!items.has(p.id)) items.set(p.id, []);
+    items.get(p.id).push(p);
+  }
+  for (const el of log.querySelectorAll('.agent-progress')) {
+    const list = items.get(el.closest('article').dataset.key) || [];
+    const html = list
+      .map((p) => {
+        const terminal = p.state === 'failed' || p.state === 'cancelled';
+        const label = progressLabels.get(room.online || terminal ? p.state : 'offline');
+        return label
+          ? `<small data-since="${Number(p.since)}" title="${label}">${h(p.name)} · ${label}</small> `
+          : '';
+      })
+      .join('');
+    if (el.dataset.html !== html) {
+      el.innerHTML = html;
+      el.dataset.html = html;
+      for (const tag of el.children) {
+        tag.onmouseenter = () => {
+          const seconds = Math.max(0, Math.floor((Date.now() - Number(tag.dataset.since)) / 1000));
+          tag.title = tag.textContent + ' · ' + seconds + ' 秒';
+        };
+      }
+    }
+  }
+  if (bottom) log.scrollTop = log.scrollHeight;
+}
+function messageBody(text) {
+  const html = renderMarkdown(text);
+  return text.length > 4000
+    ? '<details><summary>长消息 · 点击展开全文</summary>' + html + '</details>'
+    : html;
+}
+
 function quoteMarkup(message, original) {
   if (!message.replyTo) return '';
   if (!original)
@@ -942,8 +1000,8 @@ function renderLog(bottom = true) {
       // .text uses pre-wrap, so template newlines and indentation must stay outside it.
       return `<article class="msg ${mine ? 'mine' : ''} ${bot ? 'assistant' : ''}" data-key="${h(m.id)}">
       ${face(m.from, bot)}<div class="content"><div class="byline">${h(m.from)}${bot ? '<span class="badge">Codex</span>' : ''}<time>${now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })}</time></div>
-      <div class="mrow"><div class="text">${quoteMarkup(m, ref)}${m.text ? renderMarkdown(m.text) : ''}${media.markup(m.files)}</div>
-      <div class="tools">${btn('discussion', 'Workflow', '', '本次讨论')}${btn('reply', 'CornerUpLeft', '', '引用回复')}${btn('copy', 'Copy', '', '复制消息')}${btn('collect', 'BookOpen', '', '加入知识库或查看关联条目')}</div></div></div></article>`;
+      <div class="mrow"><div class="text">${quoteMarkup(m, ref)}${m.text ? messageBody(m.text) : ''}${media.markup(m.files)}</div>
+      <div class="tools">${btn('discussion', 'Workflow', '', '本次讨论')}${btn('reply', 'CornerUpLeft', '', '引用回复')}${btn('copy', 'Copy', '', '复制消息')}${btn('collect', 'BookOpen', '', '加入知识库或查看关联条目')}</div></div><div class="agent-progress"></div></div></article>`;
     });
   }
   while (cursor) {
@@ -951,6 +1009,7 @@ function renderLog(bottom = true) {
     cursor.remove();
     cursor = next;
   }
+  updateProgress(false);
   media.hydrate();
   displayOutbox();
   groupTasks?.mount();
@@ -1017,7 +1076,6 @@ function armInsert(s) {
     throw Error('插入只支持纯文字，请先移除附件、引用或其他点名。');
   if (!hasMention) {
     const next = `@${s.name} ${draft}`;
-    if (next.length > input.maxLength) throw Error('草稿过长，请缩短后插入。');
     input.value = next;
   }
   insertion = { name: s.name, assistantId: s.assistantId, groupTurn: s.groupTurn, armed: true };
@@ -1102,7 +1160,6 @@ async function taskAction(bar, act) {
       )
         throw Error('请单独点名自己的助手。');
       const text = el.value.trim().replace(/^(\S+)\s+/, '$1 /优先 ');
-      if (text.length > 4000) throw Error('操作消息过长，请缩短后发送。');
       el.value = text;
       await post();
       break;
@@ -1225,8 +1282,6 @@ function insertDiagram() {
   const prefix = (start && value[start - 1] !== '\n' ? '\n' : '') + '```mermaid\n';
   const suffix = '\n```' + (value[end] === '\n' ? '' : '\n');
   const block = prefix + source + suffix;
-  if (value.length - (end - start) + block.length > el.maxLength)
-    return toast('插入后会超过 4000 字，请先缩短消息。');
   el.setRangeText(block, start, end, 'end');
   if (desktop) native.draft(room.key, el.value);
   el.focus();

@@ -137,7 +137,10 @@ FunctionEnd
             ${EndIf}
 !endif
 !ifdef TONGPIN_DRILL
-            WriteINIStr "${TONGPIN_DRILL}\wait.ini" "lock" "attempt" "$4"
+            ; Do not signal the test lock holder until three retries have occurred.
+            ${If} $4 >= 3
+                WriteINIStr "${TONGPIN_DRILL}\wait.ini" "lock" "attempt" "$4"
+            ${EndIf}
 !endif
             ${If} $4 >= 100
 !ifdef TONGPIN_DRILL
@@ -161,6 +164,10 @@ Section "Desktop"
     File "${STAGE}\THIRD-PARTY.txt"
     File "${STAGE}\使用说明.txt"
     File "${STAGE}\LICENSE.txt"
+    SetOutPath "$INSTDIR\acp"
+    File "${STAGE}\acp\node.exe"
+    File "${STAGE}\acp\codex-acp.mjs"
+    SetOutPath "$INSTDIR"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     CreateShortcut "${SHORTCUTS}\${NAME}.lnk" "$INSTDIR\Tongpin.exe"
     CreateDirectory "${MENU}\${NAME}"
@@ -184,6 +191,9 @@ Section "Uninstall"
     Delete "$INSTDIR\THIRD-PARTY.txt"
     Delete "$INSTDIR\使用说明.txt"
     Delete "$INSTDIR\LICENSE.txt"
+    Delete "$INSTDIR\acp\node.exe"
+    Delete "$INSTDIR\acp\codex-acp.mjs"
+    RMDir "$INSTDIR\acp"
     Delete "${SHORTCUTS}\${NAME}.lnk"
     Delete "${MENU}\${NAME}\${NAME}.lnk"
     Delete "${MENU}\${NAME}\退出同频.lnk"

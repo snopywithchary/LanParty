@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,12 +19,12 @@ var (
 	ErrArchived     = errors.New("助手绑定的会话已归档。请先在 Codex 中取消归档，再点「恢复队列」，无需重发。")
 	ErrAccount      = errors.New("Codex 登录失效或额度不足，请检查账户后恢复队列。")
 	ErrUnconfirmed  = errors.New("未匹配到原始输入，已保留记录供核对。")
-	ErrUnavailable  = errors.New("无法启动 Codex App Server，请检查 CLI 和项目目录")
-	ErrDisconnected = errors.New("Codex App Server 已断开，本次不自动重投")
-	ErrProtocol     = errors.New("Codex App Server 响应异常，本次不自动重投")
-	ErrUnsupported  = errors.New("当前 Codex CLI 缺少所需的 App Server 能力，请检查版本")
-	ErrRequest      = errors.New("Codex App Server 请求失败，请检查会话与登录状态")
-	ErrTimeout      = errors.New("Codex App Server 请求超时，本次不自动重投")
+	ErrUnavailable  = errors.New("无法启动 ACP，请检查 CLI 和项目目录")
+	ErrDisconnected = errors.New("ACP 已断开，本次不自动重投")
+	ErrProtocol     = errors.New("ACP 响应异常，本次不自动重投")
+	ErrUnsupported  = errors.New("当前适配器缺少所需的 ACP 能力，请检查版本")
+	ErrRequest      = errors.New("ACP 请求失败，请检查会话与登录状态")
+	ErrTimeout      = errors.New("ACP 请求超时，本次不自动重投")
 )
 
 // Raw server messages can include paths or private text. Only expose the category.
@@ -56,18 +55,18 @@ func (e *rpcError) Unwrap() error {
 }
 
 type Config struct {
+	ManagedID             string // Only from the local binding, never from the source picker.
+	ACP                   *Adapter
 	Exe                   string // Absolute executable resolved by the platform CLI package.
 	CWD                   string
-	DynamicTools          []object
+	GroupTools            []object
 	DeveloperInstructions string
 }
 
 type object = map[string]any
 
 func rpcTimeout(method string) time.Duration {
-	// Creating a project session can take longer on a cold start. The caller's
-	// deadline still caps the whole operation, including any previous requests.
-	if method == "thread/start" {
+	if method == "initialize" || method == "_session/read" {
 		return time.Minute
 	}
 	return 20 * time.Second
@@ -131,6 +130,7 @@ func (s *connection) writer(w io.Writer) {
 }
 
 func (s *connection) write(ctx context.Context, v object) error {
+	v["jsonrpc"] = "2.0"
 	msg := outgoing{ctx, v, make(chan error, 1)}
 	select {
 	case <-s.done:
@@ -201,7 +201,17 @@ func (s *connection) call(parent context.Context, method string, params, dst any
 	if err = parent.Err(); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(parent, rpcTimeout(method))
+	var ctx context.Context
+	var cancel context.CancelFunc
+	if method == "session/prompt" {
+		ctx, cancel = context.WithCancel(parent)
+	} else {
+		timeout := rpcTimeout(method)
+		if strings.HasPrefix(method, "session/") {
+			timeout = time.Minute
+		}
+		ctx, cancel = context.WithTimeout(parent, timeout)
+	}
 	defer cancel()
 	ch := make(chan frame, 1)
 	s.mu.Lock()
@@ -248,14 +258,7 @@ func (s *connection) call(parent context.Context, method string, params, dst any
 
 func (s *connection) Close() { s.stop.Do(s.close) }
 
-func (cfg Config) open(ctx context.Context, handler func(*connection, frame) bool) (*connection, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	if !filepath.IsAbs(cfg.Exe) || (cfg.CWD != "" && !filepath.IsAbs(cfg.CWD)) {
-		return nil, ErrUnavailable
-	}
-	cmd := exec.Command(cfg.Exe, "app-server", "--stdio")
+func (cfg Config) launch(cmd *exec.Cmd, handler func(*connection, frame) bool) (*connection, error) {
 	cmd.Dir = cfg.CWD
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -287,31 +290,5 @@ func (cfg Config) open(ctx context.Context, handler func(*connection, frame) boo
 		_ = out.Close()
 		_ = proc.Wait()
 	}
-	var init struct{ UserAgent string }
-	err = s.call(ctx, "initialize", object{
-		"clientInfo":   object{"name": "tongpin", "title": "同频 LAN", "version": "2.0"},
-		"capabilities": object{"experimentalApi": true},
-	}, &init)
-	if err == nil && init.UserAgent == "" {
-		err = ErrUnsupported
-	}
-	if err == nil {
-		initCtx, cancel := context.WithTimeout(ctx, rpcTimeout("initialized"))
-		err = s.write(initCtx, object{"method": "initialized"})
-		cancel()
-	}
-	if err != nil {
-		s.Close()
-		return nil, err
-	}
 	return s, nil
-}
-
-func (cfg Config) withServer(ctx context.Context, work func(Call) error) error {
-	s, err := cfg.open(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer s.Close()
-	return work(s.call)
 }

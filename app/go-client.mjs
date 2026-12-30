@@ -82,9 +82,9 @@ export async function joinGuest(connect, roomId, name, saved) {
           await catchUp(channel, target, update, active);
           active.throwIfAborted();
           ready = true;
-          update({ online: true, problem: '', members: event.members });
+          update({ online: true, problem: '', members: event.members, progress: event.progress });
         } else if (event.type === 'members') {
-          update({ members: event.members });
+          update({ members: event.members, progress: event.progress });
         } else if (event.type === 'discussion') {
           update({ discussion: event.discussion });
         } else if (event.type === 'message') {

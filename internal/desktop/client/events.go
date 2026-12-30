@@ -88,6 +88,7 @@ type event struct {
 	Type       string
 	Cursor     string
 	Message    json.RawMessage
+	Progress   json.RawMessage
 	Members    json.RawMessage
 }
 
@@ -211,11 +212,11 @@ func (e *endpoint) apply(ctx context.Context, ev event, cursor *int64, update fu
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		update(encode(map[string]any{"online": true, "problem": "", "cursor": ev.Cursor, "members": ev.Members}))
+		update(encode(map[string]any{"online": true, "problem": "", "cursor": ev.Cursor, "members": ev.Members, "progress": ev.Progress}))
 	case "discussion":
 		update(encode(map[string]any{"discussion": ev.Discussion}))
 	case "members":
-		update(encode(map[string]any{"members": ev.Members}))
+		update(encode(map[string]any{"members": ev.Members, "progress": ev.Progress}))
 	case "message":
 		n, err := messagePosition(ev.Message)
 		if err != nil {

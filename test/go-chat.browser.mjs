@@ -321,6 +321,27 @@ try {
     console.log('PASS reload and older history across the 100-message boundary');
   }
   if (archive) await verifyArchive(a, b, owner, versions);
+  await owner.call('bot', { name: '测试助手', version: 'sample', allMembers: true });
+  const prompt = await send(a, '@测试助手 状态测试');
+  const indicator = row(b, prompt).locator('.agent-progress');
+  await indicator.getByText('测试助手 · ⚪ 等待接收').waitFor();
+  await owner.call('bot.progress', { version: 'sample', id: prompt, sequence: 1, state: 'read' });
+  await indicator.getByText('测试助手 · 📖 正在读取').waitFor();
+  const long = '合成数据🙂'.repeat(10000);
+  const answer = await owner.call('send', {
+    asBot: true,
+    version: 'sample',
+    replyTo: prompt,
+    requestId: 'wake-' + prompt,
+    text: long,
+  });
+  await indicator.locator('small').waitFor({ state: 'detached' });
+  for (const page of [a, b]) {
+    const article = row(page, answer.id);
+    await article.locator('details summary').click();
+    assert.equal(await article.locator('.markdown').innerText(), long);
+  }
+  console.log('PASS receipt, status, reply cleanup and long message');
   await b.click('[data-do=leave]');
   await b.click('[data-do=yesLeave]');
   await b.locator('#connect').waitFor();

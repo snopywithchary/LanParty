@@ -116,7 +116,7 @@ func (s *Store) Load(a profile.Account) (State, error) {
 	return doc.State, nil
 }
 
-// Save commits a remembered setting, a thread/start intent or a pending task.
+// Save commits a remembered setting, a session/new intent or a pending task.
 // A persisted intent cannot be started twice.
 func (s *Store) Save(a profile.Account, state State) error {
 	if a.Left || (state.Config == nil && state.Fork == nil) || state.validate() != nil {
@@ -175,7 +175,7 @@ func (d *document) change(next State) error {
 	return nil
 }
 
-// Abort is only for a definite failure before issuing thread/start.
+// Abort is only for a definite failure before issuing session/new.
 // A timeout or failed result write must leave the intent intact.
 func (s *Store) Abort(a profile.Account, requestID string) error {
 	s.mu.Lock()

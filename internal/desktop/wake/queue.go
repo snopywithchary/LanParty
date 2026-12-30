@@ -51,7 +51,7 @@ func Allowed(msg Message, cfg Config, members []Member) bool {
 	return permitted(msg, cfg, members)
 }
 func permitted(msg Message, cfg Config, members []Member) bool {
-	if msg.Kind != "message" || msg.ID == "" || msg.UID == "" || msg.From == "" || msg.From == cfg.Name || msg.UID == cfg.UID || cfg.Name == "" || cfg.UID == "" || !utf8.ValidString(msg.Text) || units(msg.Text) > 4000 {
+	if msg.Kind != "message" || msg.ID == "" || msg.UID == "" || msg.From == "" || msg.From == cfg.Name || msg.UID == cfg.UID || cfg.Name == "" || cfg.UID == "" || !utf8.ValidString(msg.Text) {
 		return false
 	}
 	sender := msg.UID

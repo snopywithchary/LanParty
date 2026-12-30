@@ -9,7 +9,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode/utf16"
 	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
@@ -40,7 +39,7 @@ type Answer struct {
 func fold(s string) string { return strings.ToLower(norm.NFC.String(s)) }
 
 func (a Answer) validate() error {
-	if strings.TrimSpace(a.Text) == "" && len(a.Files) == 0 || len(a.Text) > 16000 || len(utf16.Encode([]rune(a.Text))) > 4000 || sensitive.MatchString(a.Text) {
+	if strings.TrimSpace(a.Text) == "" && len(a.Files) == 0 || sensitive.MatchString(a.Text) {
 		return errAnswer
 	}
 	if len(a.Files) > maxFiles {

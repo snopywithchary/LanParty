@@ -125,13 +125,9 @@ func TestScopedOrderingAndRollback(t *testing.T) {
 		t.Fatal(history, err)
 	}
 	in.ReplyTo = history[0].ID
-	in.Text = strings.Repeat("😀", 2000) + "a"
-	if _, err = s.Send(ctx, in); !errors.Is(err, ErrInvalid) {
-		t.Fatal("UTF-16 length", err)
-	}
-	in.Text = strings.Repeat("😀", 2000)
+	in.Text = strings.Repeat("长😀", 25000) + "a"
 	m, err := s.Send(ctx, in)
-	if err != nil || m.Seq != 4 || m.ReplyTo != in.ReplyTo {
+	if err != nil || m.Text != in.Text || m.Seq != 4 || m.ReplyTo != in.ReplyTo {
 		t.Fatal("sequence or quote", err)
 	}
 }

@@ -99,9 +99,55 @@ export function goInfo(exe, component) {
   };
 }
 
+// The desktop ships two private files. No global installation or npm at runtime.
+export function stageACP(dir) {
+  assert.equal(process.platform, 'win32');
+  assert.equal(process.arch, 'x64');
+  assert.match(process.versions.node, /^24\./, '桌面包请使用 Windows x64 Node.js 24 构建');
+  const host = realpathSync.native(process.execPath);
+  const base = join(import.meta.dirname, 'acp');
+  const lock = JSON.parse(source(join(base, 'package-lock.json')));
+  const id = '@agentclientprotocol/codex-acp';
+  const entry = join(base, 'node_modules', id, 'dist/index.js');
+  assert(existsSync(entry), '请先执行 npm ci --prefix tools/pack/acp --omit=optional --ignore-scripts');
+  const code = source(entry);
+  const adapter = lock.packages['node_modules/' + id].version;
+  // The pinned distribution is bundled ESM. The host always supplies CODEX_PATH.
+  assert.equal(adapter, '2.18.0');
+  assert.equal(
+    digest(code),
+    '7ea64affa5f661e208d8a13edc14283d557331ccc0ca0f67daa721d1e787301f',
+    'ACP 入口与锁定版本不一致',
+  );
+  const node = source(host);
+  const licenses = [
+    '---- Node.js ' + process.version + ' ----\n' + source(join(dirname(host), 'LICENSE')).toString('utf8'),
+  ];
+  for (const [key, dep] of Object.entries(lock.packages)) {
+    if (!key || dep.optional || key.startsWith('node_modules/@openai/')) continue;
+    const location = join(base, key);
+    const pkg = JSON.parse(source(join(location, 'package.json')));
+    assert.equal(pkg.version, dep.version, 'ACP 依赖版本不匹配 ' + key);
+    licenses.push(notice(pkg.name + '@' + pkg.version, location));
+  }
+  mkdirSync(join(dir, 'acp'));
+  writeFileSync(join(dir, 'acp/node.exe'), node, { flag: 'wx' });
+  writeFileSync(join(dir, 'acp/codex-acp.mjs'), code, { flag: 'wx' });
+  return {
+    notices: licenses.join('\n'),
+    info: {
+      adapter: id,
+      version: adapter,
+      node: process.version,
+      hostSHA256: digest(node),
+      entrySHA256: digest(code),
+    },
+  };
+}
+
 const notes = {
   desktop:
-    '双击 Tongpin.exe，输入已部署的同频 Go 服务端地址。需要 Microsoft Edge WebView2 运行时。首次迁移旧群时请核对服务端身份。\n关闭窗口后程序驻留托盘。升级前请从托盘退出。卸载会保留当前用户数据。项目助手按需配置 Codex。\n安装版和免安装版使用相同的本机资料，请勿同时运行。',
+    '双击 Tongpin.exe，输入已部署的同频 Go 服务端地址。需要 Microsoft Edge WebView2 运行时。首次迁移旧群时请核对服务端身份。\n关闭窗口后程序驻留托盘。升级前请从托盘退出。卸载会保留当前用户数据。项目助手已内置 ACP 适配器和专用 Node.js。请保留 acp 子目录，使用已登录的本机 Codex。\n安装版和免安装版使用相同的本机资料，请勿同时运行。',
   server:
     '请使用同一 Windows 账户和独立的新数据目录。PowerShell 7 本机启动示例\n.\\tongpin-server.exe --ip 127.0.0.1 --port 7799 --data D:\\TongpinServerData\n在可信局域网部署时将地址改为本机内网 IPv4。按 Ctrl+C 正常停止。\n请使用 V2 数据目录。切换或升级前请停止写入并备份。请勿单独移走数据库或密钥。',
   admin:
@@ -149,6 +195,12 @@ export async function prepare(bin, staging, desktopOnly = false) {
       assert(extra.includes('---- mermaid ') && extra.includes('---- markdown-it '), '网页依赖许可不完整');
       assert(source(exe).includes(Buffer.from(extra)), '请以当前网页资源重新构建 ' + input);
     }
+    let acp;
+    if (component === 'desktop') {
+      const bundle = stageACP(dir);
+      acp = bundle.info;
+      extra += '\n' + bundle.notices;
+    }
     const nsis =
       component === 'desktop'
         ? source(process.env.NSIS_COPYING || join(tools, 'nsis/compiler/COPYING')).toString('utf8')
@@ -174,7 +226,7 @@ export async function prepare(bin, staging, desktopOnly = false) {
         '\r\n',
     );
     writeFileSync(join(dir, 'LICENSE.txt'), license);
-    result[component] = { folder, dir, name, runtime, input, original: digest(bytes) };
+    result[component] = { folder, dir, name, runtime, input, original: digest(bytes), acp };
   }
   run('pwsh.exe', ['-NoLogo', '-NoProfile', '-Command', '& $env:TONGPIN_RESOURCE_SCRIPT'], {
     env: { ...process.env, TONGPIN_RESOURCE_SCRIPT: join(import.meta.dirname, 'resources.ps1') },

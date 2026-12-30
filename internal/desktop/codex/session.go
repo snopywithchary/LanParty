@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 var (
@@ -19,44 +18,6 @@ type Thread struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	CWD  string `json:"cwd"`
-}
-
-func (cfg Config) Check(ctx context.Context, id string) error {
-	if id != "" {
-		_, err := cfg.Inspect(ctx, id)
-		return err
-	}
-	return cfg.withServer(ctx, func(Call) error { return nil })
-}
-
-func (cfg Config) Inspect(ctx context.Context, id string) (Thread, error) {
-	var thread Thread
-	err := cfg.withServer(ctx, func(call Call) error {
-		var err error
-		thread, err = cfg.inspect(ctx, call, id)
-		return err
-	})
-	return thread, err
-}
-
-func (cfg Config) inspect(ctx context.Context, call Call, id string) (Thread, error) {
-	if id == "" {
-		return Thread{}, ErrSession
-	}
-	var result struct{ Thread Thread }
-	if err := call(ctx, "thread/read", object{"threadId": id, "includeTurns": false}, &result); err != nil {
-		return Thread{}, err
-	}
-	t := result.Thread
-	if t.ID != id {
-		return Thread{}, ErrSession
-	}
-	cwd, err := filepath.EvalSymlinks(t.CWD)
-	if err != nil || !filepath.IsAbs(t.CWD) || !sameProject(cwd, cfg.CWD) {
-		return Thread{}, ErrProject
-	}
-	t.CWD = cwd
-	return t, nil
 }
 
 func sameProject(actual, expected string) bool {
@@ -74,60 +35,23 @@ func sameProject(actual, expected string) bool {
 	return err == nil && os.SameFile(a, b)
 }
 
-// Prepare either checks the assistant's saved thread or starts a blank one.
-// Only thread/start can install the group tools.
+func (cfg Config) Check(ctx context.Context, id string) error {
+	if id == "" {
+		return cfg.CheckACP(ctx)
+	}
+	_, err := cfg.Inspect(ctx, id)
+	return err
+}
 func (cfg Config) Prepare(ctx context.Context, mode, id, name string) (string, error) {
 	if cfg.CWD == "" {
 		return "", ErrProject
 	}
-	return cfg.prepare(ctx, mode, id, name, nil)
-}
-
-func (cfg Config) prepare(ctx context.Context, mode, id, name string, plan *CopyPlan) (string, error) {
-	var created string
-	err := cfg.withServer(ctx, func(call Call) error {
-		if mode == "managed" {
-			if _, err := cfg.inspect(ctx, call, id); err != nil {
-				return err
-			}
-			created = id
-			return nil
-		}
-		if mode != "new" || id != "" {
-			return ErrSession
-		}
-		params := object{"cwd": cfg.CWD, "ephemeral": false}
-		if cfg.DeveloperInstructions != "" {
-			params["developerInstructions"] = cfg.DeveloperInstructions
-		}
-		if len(cfg.DynamicTools) > 0 {
-			params["dynamicTools"] = cfg.DynamicTools
-		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		var result struct{ Thread Thread }
-		if err := call(ctx, "thread/start", params, &result); err != nil {
-			return errors.Join(ErrPrepareUnknown, err)
-		}
-		if result.Thread.ID == "" || !sameProject(result.Thread.CWD, cfg.CWD) {
-			return ErrPrepareUnknown
-		}
-		created = result.Thread.ID
-		if plan != nil {
-			if strings.EqualFold(created, plan.source) {
-				return ErrPrepareUnknown
-			}
-			if err := plan.inject(ctx, call, created); err != nil {
-				// The new thread exists. Never bind it blank or retry an uncertain write.
-				return errors.Join(ErrPrepareUnknown, err)
-			}
-		}
-		// Naming is cosmetic and must never trigger another creation.
-		if name != "" {
-			_ = call(ctx, "thread/name/set", object{"threadId": created, "name": "同频 · " + name}, &struct{}{})
-		}
-		return nil
-	})
-	return created, err
+	if mode == "managed" && id != "" {
+		_, err := cfg.Inspect(ctx, id)
+		return id, err
+	}
+	if mode != "new" || id != "" {
+		return "", ErrSession
+	}
+	return cfg.newACP(ctx, name)
 }

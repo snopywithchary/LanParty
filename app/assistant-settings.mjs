@@ -53,10 +53,10 @@ export async function configure({ dialog, call, group, status, models, onSave })
    <div class="inline"><select id="source-list" aria-label="本机已有会话"><option value="">选择本机已有会话</option></select>
    ${button('threads', '读取会话', '', 'secondary')}${button('moreThreads', '更多', '', 'secondary', 'hidden')}</div>
    <input name="thread" disabled aria-label="原会话 ID" placeholder="也可粘贴 Codex 会话 ID 或链接" autocomplete="off">
-   <small>项目目录留空时自动带出。保存时把近期可用文字导入新会话，用于后续本机和群聊任务。原会话保持不变。</small>
+   <small>项目目录留空时自动带出。筛选近期完整问答，首次本机提问时作为背景提供给新会话。原会话保持不变。</small>
  </section>
- <div id="cli-status" role="status" data-state="checking">正在检测本机 Codex CLI…</div>
- <details id="cli-config"><summary>指定 Codex CLI</summary><div class="inline"><input name="exe" aria-label="CLI 路径" placeholder="留空自动查找" value="${h(cfg?.exe)}">${button('check', '重新检测', '', 'secondary')}</div></details>
+ <div id="cli-status" role="status" data-state="checking">正在检测 ACP 适配器…</div>
+ <details id="cli-config"><summary>Codex ACP 与 CLI 设置</summary><label>ACP 适配器<input name="adapter" placeholder="默认使用内置适配器，可指定其他程序" value="${h(cfg?.adapter)}"></label><div class="inline"><input name="exe" aria-label="CLI 路径" placeholder="自动检测本机 Codex，可指定 codex.exe" value="${h(cfg?.exe)}">${button('check', '重新检测', '', 'secondary')}</div></details>
  </div>
  <div class="config-options">${selectors(cfg || {}, models)}</div>
  <small>审批与工作区权限独立设置。模型和权限变更从下一轮生效。</small>
@@ -90,7 +90,8 @@ export async function configure({ dialog, call, group, status, models, onSave })
   };
   const picker = $('#source-list'),
     more = $('[data-do=moreThreads]');
-  let inferred = '', cursor = '',
+  let inferred = '',
+    cursor = '',
     generation = 0;
   function resetSources() {
     generation++;
@@ -130,7 +131,13 @@ export async function configure({ dialog, call, group, status, models, onSave })
     if (values.root.trim() || !/^[\da-f-]{36}$/i.test(values.thread)) return;
     const revision = generation;
     try {
-      const page = await call('threads', { sessionMode: 'copy', thread: values.thread, exe: values.exe, root: '' });
+      const page = await call('threads', {
+        sessionMode: 'copy',
+        thread: values.thread,
+        adapter: values.adapter,
+        exe: values.exe,
+        root: '',
+      });
       if (live() && generation === revision) fillRoot(page.data[0]?.cwd);
     } catch (e) {
       if (live() && generation === revision) problem.textContent = e.message;
@@ -153,6 +160,7 @@ export async function configure({ dialog, call, group, status, models, onSave })
     cli.dataset.state = 'checking';
     try {
       const info = await call('check', {
+        adapter: el.adapter.value.trim(),
         exe: el.exe.value.trim(),
         root: el.root.value.trim(),
       });
@@ -178,6 +186,7 @@ export async function configure({ dialog, call, group, status, models, onSave })
         const revision = generation;
         const page = await call('threads', {
           root: inferred ? '' : values.root,
+          adapter: values.adapter,
           exe: values.exe,
           cursor: op === 'threads' ? '' : cursor,
         });

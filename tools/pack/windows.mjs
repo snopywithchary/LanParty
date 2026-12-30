@@ -41,7 +41,9 @@ export function assemble(staged, out) {
     });
   }
   const dir = staged.desktop.dir;
-  const size = readdirSync(dir).reduce((n, file) => n + statSync(join(dir, file)).size, 0);
+  const size = readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile())
+    .reduce((n, f) => n + statSync(join(f.parentPath, f.name)).size, 0);
   run(makensis, [
     '/V2',
     '/INPUTCHARSET',
@@ -146,6 +148,14 @@ function smoke(paths, work) {
   }
   assert(!existsSync(env.TONGPIN_HOME), '版本查询意外创建了用户目录');
   if (paths.admin) assert(!existsSync(join(dirname(paths.admin), 'node.exe')), '管理包不应包含 Node 运行时');
+  const acp = join(dirname(paths.desktop), 'acp');
+  const host = join(acp, 'node.exe');
+  const entry = join(acp, 'codex-acp.mjs');
+  assert.equal(invoke(host, ['--version']), process.version);
+  invoke(host, ['--check', entry]);
+  for (const component of ['admin', 'server']) {
+    if (paths[component]) assert(!existsSync(join(dirname(paths[component]), 'acp')));
+  }
   return metadata;
 }
 
@@ -181,11 +191,12 @@ async function main() {
     const staged = await prepare(bin, join(work, 'stage'), values['desktop-only']);
     const names = [...Object.keys(staged), 'setup'].map((key) => artifacts[key]);
     if (values.check) {
-      assert.deepEqual(
-        readdirSync(dir).sort(),
-        [...names, 'SHA256SUMS.txt', 'release.json'].sort(),
+      assert.deepEqual(readdirSync(dir).sort(), [...names, 'SHA256SUMS.txt', 'release.json'].sort());
+      assert.equal(
+        source(join(dir, 'SHA256SUMS.txt')).toString(),
+        checksums(dir, names),
+        '发布文件摘要不匹配',
       );
-      assert.equal(source(join(dir, 'SHA256SUMS.txt')).toString(), checksums(dir, names), '发布文件摘要不匹配');
     } else {
       assemble(staged, dir);
     }
@@ -196,11 +207,9 @@ async function main() {
       await exercise(unpacked, work);
     }
     for (const [key, { runtime }] of Object.entries(staged)) Object.assign(binaries[key], runtime);
+    binaries.desktop.acp = staged.desktop.acp;
     const packages = Object.fromEntries(
-      names.map((name) => [
-        name,
-        { bytes: statSync(join(dir, name)).size, sha256: sha(join(dir, name)) },
-      ]),
+      names.map((name) => [name, { bytes: statSync(join(dir, name)).size, sha256: sha(join(dir, name)) }]),
     );
     if (values.check) {
       const report = JSON.parse(source(join(dir, 'release.json')));

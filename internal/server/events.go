@@ -32,7 +32,7 @@ func (s *Server) attach(ctx context.Context, req *protocol.Request) (*stream, fu
 	sub := &stream{events: make(chan event, 128), stop: make(chan event, 1),
 		stopWorker: func() { s.scheduler.Disconnect(req.RoomID, req.MemberID) }}
 	p.stream = sub
-	sub.events <- event{Type: "ready", Cursor: cursor(r.seq), Members: r.roster()}
+	sub.events <- event{Type: "ready", Cursor: cursor(r.seq), Members: r.roster(), Progress: r.progressSnapshot()}
 	return sub, func() {
 		r.mu.Lock()
 		defer r.mu.Unlock()

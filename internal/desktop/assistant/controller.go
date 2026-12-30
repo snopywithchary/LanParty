@@ -402,6 +402,7 @@ func (r *run) accept(msg wake.Message) {
 	if err != nil || n <= r.after || !r.queue.Accept(msg, true) {
 		return
 	}
+	r.queueProgress(msg)
 	if notify := r.c.hooks.Event; notify != nil && r.queue.AwaitingApproval(msg.ID) {
 		notify("approval")
 	}

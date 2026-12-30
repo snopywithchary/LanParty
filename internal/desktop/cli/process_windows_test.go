@@ -22,9 +22,7 @@ func TestMain(m *testing.M) {
 	switch {
 	case len(os.Args) == 2 && os.Args[1] == "--version":
 		fmt.Println("codex-cli 0.180.0-alpha.5")
-	case len(os.Args) == 3 && os.Args[1] == "app-server" && os.Args[2] == "--help":
-		fmt.Println("options: --stdio")
-	case len(os.Args) == 3 && os.Args[1] == "app-server" && os.Args[2] == "--stdio":
+	case len(os.Args) == 2 && os.Args[1] == "test-parent":
 		child := exec.Command(os.Args[0], "sleep")
 		if child.Start() != nil {
 			os.Exit(3)
@@ -68,7 +66,7 @@ func TestNativeProbeAndProcessCleanup(t *testing.T) {
 	if err != nil || result.Source != Manual || result.Version != "0.180.0-alpha.5" {
 		t.Fatalf("%+v %v", result, err)
 	}
-	cmd := exec.Command(result.Path, "app-server", "--stdio")
+	cmd := exec.Command(result.Path, "test-parent")
 	pipe, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)

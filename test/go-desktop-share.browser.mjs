@@ -1,5 +1,5 @@
 // Use the release CLI to call an isolated, real Wails process and a loopback
-// group server. The only simulated program is App Server, used to create assistant sessions.
+// group server. The only simulated program is the ACP adapter, used to create assistant sessions.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { readFile, rm, stat, truncate, writeFile } from 'node:fs/promises';

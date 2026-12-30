@@ -1,4 +1,4 @@
-// A disposable, offline App Server process. This fixture never reads the user's Codex profile.
+// A disposable, offline ACP process. This fixture never reads the user's Codex profile.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
@@ -98,11 +98,11 @@ async function bind(s, allowed, show = assistantWindow) {
   const started = performance.now();
   await bindingAction(form, '[data-do=probe]');
   assert(await form.locator('#bind-good').isVisible(), 'missing connection result');
-  assert.equal(await form.locator('#bind-good').innerText(), '已连通 App Server，项目目录可用。未投递消息。');
+  assert.equal(await form.locator('#bind-good').innerText(), '已连通 ACP，项目目录可用。未投递消息。');
   if (s.slowCheck) {
     const elapsed = performance.now() - started;
     await rm(slow);
-    assert(elapsed > 20000, 'both mock CLI commands must complete after the normal click deadline');
+    assert(elapsed > 20000, 'mock ACP handshake must complete after the normal click deadline');
     console.log('PASS connection probe returned without a turn after ' + Math.round(elapsed) + ' ms');
   }
   if (s.copy) {
@@ -117,26 +117,10 @@ async function bind(s, allowed, show = assistantWindow) {
   await assert.rejects(stat(s.dir), { code: 'ENOENT' });
   await bindingAction(form, 'button.primary', 95000);
   await form.waitFor({ state: 'hidden' });
-  if (s.copy) await page.locator('#toast').filter({ hasText: '导入了 2 轮对话的文字' }).waitFor();
+  if (s.copy) await page.locator('#toast').filter({ hasText: '首次本机提问时将带入 2 轮问答' }).waitFor();
   await bot(s, true);
   assert.ok((await stat(s.dir)).isDirectory());
-  if (s.copy) {
-    assert.deepEqual(JSON.parse(await readFile(join(s.dir, 'import.json'), 'utf8')), [
-      {
-        type: 'message',
-        role: 'user',
-        content: [{ type: 'input_text', text: '复制 <示例>' }],
-      },
-      {
-        type: 'message',
-        role: 'assistant',
-        content: [{ type: 'output_text', text: '第一条答复' }],
-      },
-      { type: 'message', role: 'user', content: [{ type: 'input_text', text: '第二个问题' }] },
-      { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: '第二条答复' }] },
-    ]);
-    console.log('PASS copied completed pairs directly into an independent seven-tool session');
-  }
+  if (s.copy) await assert.rejects(stat(join(s.dir, 'import.json')), { code: 'ENOENT' });
   await assert.rejects(stat(join(s.dir, 'turns.json')), { code: 'ENOENT' });
 }
 

@@ -112,7 +112,7 @@ func Discussion(msg Message, self string, members []Member) (Context, *Invite) {
 	if invite.Error != "" {
 		c.Collaboration = invite.Error + "。先回答自己负责的部分，不要猜测或声称已通知对方。"
 	} else {
-		c.Collaboration = "先说明你负责的部分，并向 " + invite.Name + " 提出具体问题。请为点名预留空间，同频会在不超过 4000 字的前提下补上对方的完整点名。"
+		c.Collaboration = "先说明你负责的部分，并向 " + invite.Name + " 提出具体问题。同频会补上对方的完整点名。"
 	}
 	return c, &invite
 }
@@ -140,10 +140,7 @@ func PrepareReply(text, self string, invite *Invite, members []Member) string {
 		if text == "" {
 			return note
 		}
-		if units(text)+1+units(note) <= 4000 {
-			return text + "\n" + note
-		}
-		return text
+		return text + "\n" + note
 	}
 	if slices.Contains(tags, live.Name) {
 		return text
@@ -151,11 +148,6 @@ func PrepareReply(text, self string, invite *Invite, members []Member) string {
 	tag := "@" + live.Name
 	if text == "" {
 		return tag
-	}
-	// The server counts the routing prefix and separator as part of the
-	// 4,000 UTF-16 units. Keep the original answer intact at the boundary.
-	if units(tag)+1+units(text) > 4000 {
-		return text
 	}
 	if block.MatchString(text) {
 		return tag + "\n" + text

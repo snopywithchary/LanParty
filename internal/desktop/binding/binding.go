@@ -29,6 +29,8 @@ type LegacyReview struct {
 }
 
 type Config struct {
+	Import         string        `json:"import,omitempty"`
+	Adapter        string        `json:"adapter,omitempty"`
 	ID             string        `json:"assistantId,omitempty"`
 	Disabled       bool          `json:"disabled,omitempty"`
 	Model          string        `json:"model,omitempty"`
@@ -43,7 +45,7 @@ type Config struct {
 	Source         string        `json:"source"`
 	Mode           string        `json:"mode"`
 	Managed        bool          `json:"managed"`
-	GroupTools     bool          `json:"groupTools,omitempty"` // Set only on a fresh thread/start with the group tool set.
+	GroupTools     bool          `json:"groupTools,omitempty"` // A managed session with the group tool set.
 	Project        string        `json:"project"`
 	Responsibility string        `json:"responsibility"`
 	AllMembers     bool          `json:"allMembers"`
@@ -113,7 +115,7 @@ func Validate(c Config) error {
 	if !protocol.ValidAssistant(c.ID) || !validText(c.Model, 200) || !validText(c.Effort, 32) ||
 		(c.Reviewer != "" && c.Reviewer != "user" && c.Reviewer != "auto_review") ||
 		(c.Sandbox != "" && c.Sandbox != "readOnly" && c.Sandbox != "workspaceWrite") || !validName(c.Name) || !filepath.IsAbs(c.Root) || controls.MatchString(c.Root) ||
-		(c.Exe != "" && (!filepath.IsAbs(c.Exe) || controls.MatchString(c.Exe))) ||
+		(c.Adapter != "" && (!filepath.IsAbs(c.Adapter) || controls.MatchString(c.Adapter))) || (c.Exe != "" && (!filepath.IsAbs(c.Exe) || controls.MatchString(c.Exe))) ||
 		!validText(c.Project, 32) || !validText(c.Responsibility, 512) ||
 		(c.Thread != "" && !threadPattern.MatchString(c.Thread)) ||
 		(c.Source != "" && (!threadPattern.MatchString(c.Source) || c.GroupTools)) ||

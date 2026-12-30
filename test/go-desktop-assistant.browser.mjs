@@ -1,4 +1,4 @@
-// Wails and the group server are real. Only the isolated App Server executable is simulated.
+// Wails and the group server are real. Only the isolated ACP executable is simulated.
 import assert from 'node:assert/strict';
 import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -51,7 +51,7 @@ async function expectPost(s, sent, text) {
   s.answers.push(answer.id);
 }
 
-async function expectAnswer(s, n, sent, method = 'turn/start') {
+async function expectAnswer(s, n, sent, method = 'session/prompt') {
   await expectPost(s, sent, s.reply + ' #' + n);
   const records = await turns(s);
   assert.equal(records.length, n);
@@ -123,7 +123,10 @@ async function archiveRecovery(s) {
   const sent = await question(s, 8);
   await page.locator('#wake[data-state=error]').waitFor();
   const { studio, key } = await assistantWindow();
-  await studio.locator('[data-group="' + key + '"] .studio-choice').filter({ hasText: s.bot }).click();
+  await studio
+    .locator('[data-group="' + key + '"] .studio-choice')
+    .filter({ hasText: s.bot })
+    .click();
   const feed = studio.locator('.turn-feed');
   const retry = feed.locator('[data-do=retry]');
   await retry.waitFor();
@@ -163,7 +166,10 @@ await desktopTest('desktop-assistant', async (fixture) => {
   await delay(220);
   await ask(a, 1);
   assert.doesNotMatch(JSON.stringify(await turns(a)), /无点名消息|未获授权的点名|尚未设置助手也可以聊天/);
-  assert.doesNotMatch(JSON.stringify(await history(a.client)), /复制 <示例>|第一条答复|第二个问题|第二条答复/);
+  assert.doesNotMatch(
+    JSON.stringify(await history(a.client)),
+    /复制 <示例>|第一条答复|第二个问题|第二条答复/,
+  );
   await page
     .locator('#log .msg.assistant')
     .filter({ hasText: a.reply + ' #1' })
@@ -176,14 +182,12 @@ await desktopTest('desktop-assistant', async (fixture) => {
   b.client = (await joinPeer(b.id)).client;
   b.answers = [];
   await bind(b);
-  await writeFile(join(a.dir, 'external'), '');
-  await Promise.all([ask(a, 2, 'thread/queue/add'), ask(b, 1)]);
-  await rm(join(a.dir, 'external'));
+  await Promise.all([ask(a, 2), ask(b, 1)]);
   await check(a, 2);
   await check(b, 1);
   assert.ok(!JSON.stringify(await turns(a)).includes(b.reply));
   assert.ok(!JSON.stringify(await turns(b)).includes(a.reply));
-  console.log('PASS isolated sessions, concurrent background delivery and external-writer queue');
+  console.log('PASS isolated sessions, concurrent background delivery over ACP');
 
   await rename(a, '联调助手');
   await check(a, 2);

@@ -209,7 +209,7 @@ func (c *Client) Assistant(ctx context.Context, version, action string, data jso
 		return nil, invalid
 	}
 	switch action {
-	case "bot", "bot.busy":
+	case "bot", "bot.busy", "bot.progress":
 	case "send", "receipt", "fileStart", "filePut", "fileDrop", "fileGet", "context.get":
 		fields["asBot"] = encode(true)
 	default:

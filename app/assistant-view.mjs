@@ -74,13 +74,12 @@ export const icon = (key, size = 16) =>
 export function button(op, label, i = '', cls = '', attr = '', tip = label) {
   return `<button type="button" class="${cls}" data-do="${op}" aria-label="${h(tip)}" title="${h(tip)}" ${attr}>${i ? icon(i) : ''}${h(label)}</button>`;
 }
-const modeName = { queue: '外部占用 · 等待消费', direct: '同频控制', verify: '正在核对', '': '会话已释放' };
+const modeName = { direct: '同频控制', verify: '正在核对', '': '会话已释放' };
 export function state(s) {
   if (s.blocked) return '需要核对';
   if (!s.enabled) return s.state === 'starting' ? '准备中' : s.state === 'error' ? '需要检查' : '已停用';
   if (s.waiting) return s.waiting === 'question' ? '等待回答' : '等待审批';
-  if (s.state === 'busy')
-    return s.mode === 'queue' ? '外部排队' : s.target === 'group' ? '判断分组' : '执行中';
+  if (s.state === 'busy') return s.target === 'group' ? '判断分组' : '执行中';
   if (s.pending) return '待核对';
   if (s.state === 'error') return '需要检查';
   if (s.paused) return '队列已暂停';
@@ -158,7 +157,12 @@ export function entry(e, index, history = false) {
   }
 }
 
-const decisions = { accept: '允许一次', acceptForSession: '本会话允许', decline: '拒绝', cancel: '取消任务' };
+const decisions = {
+  accept: '允许一次',
+  acceptForSession: '本会话允许',
+  decline: '拒绝',
+  cancel: '取消任务',
+};
 export function promptAnswers(panel, prompt) {
   const answers = Object.create(null);
   for (const [i, q] of (prompt.questions || []).entries()) {
@@ -244,7 +248,13 @@ export function selectors(cfg, models) {
         ['', '默认强度'],
         ...efforts.map((x) => [
           x,
-          { minimal: '最低', low: '低', medium: '中', high: '高', xhigh: '极高' }[x] || x,
+          {
+            minimal: '最低',
+            low: '低',
+            medium: '中',
+            high: '高',
+            xhigh: '极高',
+          }[x] || x,
         ]),
       ],
       cfg.effort,

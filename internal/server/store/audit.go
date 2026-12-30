@@ -266,7 +266,7 @@ func (a *groupCheck) checkMessages(ctx context.Context, tx *gorm.DB, s *Store, d
 		p, err := s.decode(row)
 		if err != nil || row.ID == "" || a.seq[row.ID] != 0 || row.Seq != a.Messages+1 || p.ID != row.ID || p.Seq != row.Seq || p.TS <= 0 ||
 			p.GroupID != a.ID || p.MemberID != row.MemberID || p.MemberID == "" || p.Role != row.Role || (p.Role != "human" && p.Role != "bot") ||
-			(p.Text == "" && len(p.Files) == 0) || summaryLength(p.Text) > 4000 || len(p.Files) > 6 || len(p.Files) != len(p.Objects) {
+			(p.Text == "" && len(p.Files) == 0) || len(p.Files) > 6 || len(p.Files) != len(p.Objects) {
 			return fmt.Errorf("invalid message at position %d", a.Messages+1)
 		}
 		if p.Seq <= a.legacy.Messages {

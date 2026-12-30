@@ -23,8 +23,7 @@ type candidate struct{ path, source string }
 
 var (
 	versionPattern  = regexp.MustCompile(`(?im)^codex(?:-cli)?\s+([0-9]+\.[0-9]+\.[0-9]+(?:[-+][a-zA-Z0-9.+-]+)?)\s*$`)
-	stdioPattern    = regexp.MustCompile(`(?:^|\s)--stdio(?:[=,\s]|$)`)
-	errIncompatible = errors.New("请更新 Codex，或选择支持 app-server --stdio 的 CLI")
+	errIncompatible = errors.New("所选 CLI 版本不可用")
 	errProbe        = errors.New("无法运行 Codex CLI，请检查本机安装或选择其他 CLI")
 	errNotFound     = errors.New("未找到可用的 Codex CLI，请安装 Codex Desktop 或指定 CLI 的完整路径")
 )
@@ -123,7 +122,20 @@ func inside(root, path string) bool {
 	return err == nil && filepath.IsLocal(rel)
 }
 
-// These two non-interactive commands neither open a thread nor start a turn.
+// TrustedProgram applies the same local-path and project exclusions to ACP
+// entry points, including the Node host used by packaged JS adapters.
+func TrustedProgram(project, path string) bool {
+	if path == "" || !strings.EqualFold(finalPath(path, false), path) {
+		return false
+	}
+	if project == "" {
+		return true
+	}
+	root := finalPath(filepath.Clean(project), true)
+	return root != "" && !inside(root, path) && !inside(project, path)
+}
+
+// The non-interactive version check does not open a thread nor start a turn.
 func probe(ctx context.Context, exe string) (string, error) {
 	output, err := runProbe(ctx, exe, "--version")
 	if err != nil {
@@ -132,13 +144,6 @@ func probe(ctx context.Context, exe string) (string, error) {
 	version := versionPattern.FindStringSubmatch(output)
 	if version == nil {
 		return "", errProbe
-	}
-	help, err := runProbe(ctx, exe, "app-server", "--help")
-	if err != nil {
-		return "", err
-	}
-	if !stdioPattern.MatchString(help) {
-		return "", errIncompatible
 	}
 	return version[1], nil
 }

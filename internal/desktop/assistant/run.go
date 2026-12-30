@@ -24,6 +24,7 @@ type asker interface {
 
 // A worker belongs to the assistant. Its Codex turn outlives a lost group link.
 type run struct {
+	progress   reportState
 	c          *Controller
 	ctx        context.Context
 	cancel     context.CancelFunc
@@ -76,6 +77,7 @@ func (c *Controller) register(setup context.Context, conn *connection, cfg bindi
 	ctx, cancel := context.WithCancel(c.ctx)
 	r := &run{ctx: ctx, cancel: cancel, c: c, model: model, cfg: cfg, pending: slices.Clone(c.saved.Pending)}
 	if actual, ok := model.(codex.Config); ok {
+		actual.ManagedID = cfg.Thread
 		r.model = codex.NewRuntime(actual, r.event)
 	}
 	r.shares.scope = rand.Text()
@@ -164,6 +166,10 @@ func (r *run) attach(ctx context.Context, conn *connection, initial bool) error 
 	}
 	r.queue.Connected(true)
 	queued, _ := r.queue.Snapshot()
+	for _, m := range queued {
+		r.queueProgress(m)
+	}
+	r.showProgress("")
 	if initial && len(r.pending) == 0 && len(queued) == 0 {
 		r.queue.Hold(!cfg.GroupTools)
 		return nil
@@ -214,6 +220,10 @@ func (r *run) shutdown() {
 	r.recovering.Wait()
 	r.work.Lock()
 	r.c.saved.Pending = r.pending
+	if r.c.saved.Config != nil && r.c.saved.Config.Thread == r.cfg.Thread {
+		cfg := r.config()
+		r.c.saved.Config = &cfg
+	}
 	if m, ok := r.model.(*codex.Runtime); ok {
 		m.Close()
 	}
@@ -465,8 +475,12 @@ func (r *run) reply(ctx context.Context, batch []wake.Message, _ *wake.Invite) (
 		case errors.Is(err, codex.ErrArchived):
 			r.lastErr = codex.ErrArchived
 		}
+		r.finishProgress(err)
 		r.recordFailure(batch, err)
 	}()
+	for _, m := range batch {
+		r.includeProgress(m)
+	}
 	t, err := r.prepare(ctx, batch)
 	if err != nil {
 		if errors.Is(err, offline) {
@@ -521,6 +535,7 @@ func (r *run) reply(ctx context.Context, batch []wake.Message, _ *wake.Invite) (
 		r.event(codex.Event{Kind: "localDone", Text: ans.Text})
 		return r.forget(job)
 	}
+	r.showProgress("posting")
 	if err = r.publish(ctx, &job, ans, t); err != nil {
 		if errors.Is(err, offline) && job.Ready && !job.Attempted {
 			r.event(codex.Event{Kind: "status", Text: "回复已保存，待群重连后核验。"})

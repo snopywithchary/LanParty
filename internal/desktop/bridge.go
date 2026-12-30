@@ -9,14 +9,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"tongpin.local/lan/internal/desktop/client"
 	"tongpin.local/lan/internal/desktop/profile"
 )
 
 // Only this type is registered with Wails. Local project and CLI choices
-// are validated by the controller. No raw shell or App Server RPC is exposed.
+// are validated by the controller. No raw shell or ACP RPC is exposed.
 type Bridge struct{ manager *Manager }
 
 func (m *Manager) Bridge() *Bridge { return &Bridge{m} }
@@ -125,9 +124,6 @@ func (m *Manager) execute(op, key string, data json.RawMessage) (any, error) {
 				m.read(key)
 				m.selectRoom(key)
 			case "draft":
-				if utf8.RuneCountInString(args.Text) > 4000 {
-					return nil, invalid
-				}
 				if a := m.account(key); a.Draft != args.Text {
 					a.Draft = args.Text
 					m.checkpoint()
@@ -404,6 +400,7 @@ func (m *Manager) snapshotLocked() map[string]any {
 				active["publicKey"] = key
 			}
 			active["owner"] = s.owner
+			active["progress"] = s.progress
 			active["members"] = append([]member{}, s.members...)
 			active["messages"] = append([]json.RawMessage{}, s.messages...)
 			active["discussionRevision"] = s.discussionRevision

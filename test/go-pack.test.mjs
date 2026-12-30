@@ -12,7 +12,8 @@ test('V2 管理包独立于旧服务端和 Node 运行时', () => {
   assert.ok(manifest.devDependencies.playwright);
   const payload = source(join(root, 'tools/pack/payload.mjs')).toString('utf8');
   assert.match(payload, /Tongpin-Admin/);
-  assert.doesNotMatch(payload, /node\.exe|tools\/migration|TONGPIN_NODE_/);
+  assert.doesNotMatch(payload, /tools\/migration|TONGPIN_NODE_/);
+  assert.match(payload, /if \(component === 'desktop'\) \{\s+const bundle = stageACP\(dir\)/);
 });
 
 test('项目声明 MIT 许可并保留独立的第三方声明', () => {
@@ -39,9 +40,9 @@ test('Go 安装器只处理当前用户的桌面程序，保留旧版和用户�
   assert.doesNotMatch(script, /ReadEnvStr .*TONGPIN_DRILL|GetParameters|GetOptions/);
   assert.doesNotMatch(
     script,
-    /HKLM|CurrentVersion\\Run|TongpinData|RMDir\s+\/r|node\.exe|--data|SetShellVarContext all/i,
+    /HKLM|CurrentVersion\\Run|TongpinData|RMDir\s+\/r|--data|SetShellVarContext all/i,
   );
-  const names = ['Tongpin.exe', 'THIRD-PARTY.txt', '使用说明.txt', 'LICENSE.txt'];
+  const names = ['Tongpin.exe', 'THIRD-PARTY.txt', '使用说明.txt', 'LICENSE.txt', 'acp\\node.exe', 'acp\\codex-acp.mjs'];
   const files = [...script.matchAll(/^\s*File "\$\{STAGE\}\\([^"]+)"/gm)].map((m) => m[1]);
   assert.deepEqual(files, names);
   const removed = [...script.matchAll(/^\s*Delete "\$INSTDIR\\([^"]+)"/gm)].map((m) => m[1]);

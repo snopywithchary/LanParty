@@ -114,7 +114,7 @@ func (r *run) ask(ctx context.Context, job *binding.Pending, prompt string, curr
 		r.c.update(func(s *Status) { s.Target = ""; s.Waiting = ""; s.GroupTurn = ""; s.TaskToken = ""; s.Mode = "" })
 	}()
 	// Live tools run on a separate worker. Serialize their checkpoints with
-	// turn/start and steer acknowledgements, never with remote reads.
+	// prompt and steering acknowledgements, never with remote reads.
 	var checkpoint sync.Mutex
 	opts := codex.Options{GroupTurn: groupTurn, DeveloperInstructions: assistantInstructions(cfg), Settings: codex.Settings{Model: cfg.Model, Effort: cfg.Effort, Reviewer: cfg.Reviewer, Sandbox: cfg.Sandbox}, Mode: r.mode, Save: func(ref codex.TurnRef) error {
 		checkpoint.Lock()
@@ -147,6 +147,7 @@ func (r *run) ask(ctx context.Context, job *binding.Pending, prompt string, curr
 			addition.sent = true
 			if current != nil && addition.msg.Role != "local" {
 				current.Include(addition.task)
+				r.includeProgress(addition.msg)
 			}
 			r.extra = append(r.extra, addition.task)
 			r.inputEvent(addition.msg)
@@ -179,7 +180,21 @@ func (r *run) ask(ctx context.Context, job *binding.Pending, prompt string, curr
 		r.shares.setLocal(true)
 		defer r.shares.setLocal(false)
 	}
-	return r.model.Ask(ctx, job.ThreadID, prompt, opts)
+	if cfg.Import != "" && !recovery && job.Kind == "local" {
+		prompt += codex.ImportHeader + cfg.Import
+	}
+	ans, err := r.model.Ask(ctx, job.ThreadID, prompt, opts)
+	if err == nil && cfg.Import != "" && job.Kind == "local" {
+		r.journal.Lock()
+		defer r.journal.Unlock()
+		next := r.config()
+		next.Import = ""
+		if r.c.remember && r.c.store.Save(r.c.account, binding.State{Config: &next, Pending: r.pending}) != nil {
+			return codex.Answer{}, saveFailed
+		}
+		r.settings.Store(&next)
+	}
+	return ans, err
 }
 
 func (r *run) groupTool(job *binding.Pending, current *task.Task, checkpoint *sync.Mutex) codex.ToolHandler {

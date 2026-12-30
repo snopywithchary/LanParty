@@ -60,6 +60,7 @@ func public(m store.Message) message {
 }
 
 type event struct {
+	Progress   []progressState   `json:"progress"`
 	Discussion *store.Discussion `json:"discussion,omitempty"`
 	Type       string            `json:"type"`
 	Cursor     string            `json:"cursor,omitempty"`
@@ -88,6 +89,7 @@ func (p *presence) detach() {
 }
 
 type room struct {
+	progress     map[progressKey]progressState
 	operations   map[string]string
 	operationIDs []string
 	mu           sync.Mutex
@@ -128,7 +130,9 @@ func (r *room) broadcast(e event) {
 		r.changed()
 	}
 }
-func (r *room) changed() { r.broadcast(event{Type: "members", Members: r.roster()}) }
+func (r *room) changed() {
+	r.broadcast(event{Type: "members", Members: r.roster(), Progress: r.progressSnapshot()})
+}
 
 func (s *Server) expire(now time.Time) {
 	s.rooms.Range(func(_, v any) bool {
@@ -179,6 +183,7 @@ func (s *Server) room(ctx context.Context, id string) (*room, error) {
 }
 
 type params struct {
+	Sequence       int64
 	Source         string                       `json:"source"`
 	Update         bool                         `json:"update"`
 	State          string                       `json:"state"`
@@ -210,7 +215,7 @@ type params struct {
 func (s *Server) dispatch(ctx context.Context, req *protocol.Request) (any, error) {
 	var d params
 	switch req.Action {
-	case "operation.status", "rename", "discussion.get", "discussion.set", "discussion.state", "create", "owner.verifySource", "join", "poll", "send", "receipt", "endRoom", "leave", "bot", "bot.busy", "fileStart", "filePut", "fileDrop", "fileGet", "context.get":
+	case "operation.status", "rename", "discussion.get", "discussion.set", "discussion.state", "create", "owner.verifySource", "join", "poll", "send", "receipt", "endRoom", "leave", "bot", "bot.busy", "bot.progress", "fileStart", "filePut", "fileDrop", "fileGet", "context.get":
 		if len(req.Data) > 0 && json.Unmarshal(req.Data, &d) != nil {
 			return nil, store.ErrInvalid
 		}
@@ -401,6 +406,8 @@ func (s *Server) dispatch(ctx context.Context, req *protocol.Request) (any, erro
 		}
 		r.broadcast(event{Type: "discussion", Discussion: &state})
 		return state, nil
+	case "bot.progress":
+		return s.setProgress(ctx, r, p, d)
 	case "bot", "bot.busy":
 		return r.configureBot(p, req.Action, d)
 	case "fileStart", "filePut", "fileDrop":
@@ -469,6 +476,7 @@ func (s *Server) dispatch(ctx context.Context, req *protocol.Request) (any, erro
 			}
 			r.seq = m.Seq
 			r.broadcast(event{Type: "message", Message: &msg})
+			r.trackMentions(m, d)
 			if m.DiscussionState != "" {
 				r.broadcast(event{Type: "discussion", Discussion: &store.Discussion{Root: m.Root(), State: m.DiscussionState}})
 			}

@@ -81,11 +81,11 @@ func TestEligible(t *testing.T) {
 	}
 	m := question("1", user)
 	check(m, true)
-	for _, body := range []string{"@采集助手", "```\n@采集助手 你好\n```", "@采集助手 @显示助手", "（@采集助手）"} {
+	for _, body := range []string{"@采集助手", "```\n@采集助手 你好\n```", "@采集助手 @显示助手", "（@采集助手）", "@采集助手 " + strings.Repeat("😀", 2000)} {
 		m.Text = body
 		check(m, true)
 	}
-	for _, body := range []string{"采集助手", "@采集助手A", "@采集助手请", "@采集助手.a", "name@采集助手", "a+@采集助手", "@@采集助手", "@采集助手 " + strings.Repeat("😀", 2000)} {
+	for _, body := range []string{"采集助手", "@采集助手A", "@采集助手请", "@采集助手.a", "name@采集助手", "a+@采集助手", "@@采集助手"} {
 		m.Text = body
 		check(m, false)
 	}

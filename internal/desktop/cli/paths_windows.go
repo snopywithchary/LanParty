@@ -120,5 +120,7 @@ func npmExecutables(entry string) []string {
 		filepath.Join(root, "node_modules", "@openai", platform, vendor),
 		filepath.Join(filepath.Dir(root), platform, vendor),
 		filepath.Join(root, vendor),
+		filepath.Join(filepath.Dir(root), platform, "vendor", triple, "bin", "codex.exe"),
+		filepath.Join(root, "node_modules", "@openai", platform, "vendor", triple, "bin", "codex.exe"),
 	}
 }

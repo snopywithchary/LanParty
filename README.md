@@ -37,7 +37,7 @@
 | 群服务与离线工具 | Go 1.24、SQLite（`modernc.org/sqlite`）。HTTP 处理消息、查询和文件传输，WebSocket 推送群内事件。 |
 | Windows 桌面端 | Go 1.26、Wails v3、WebView2。桌面端管理本机身份、托盘、助手和持久化队列。 |
 | 共享界面 | JavaScript ES Modules、HTML、CSS。使用 markdown-it 渲染 Markdown，Mermaid 绘制图表。 |
-| 项目助手 | Codex App Server 负责会话、执行和原生审批，通过 Dynamic Tools 按需查询群消息和收发附件。 |
+| 项目助手 | 通过 ACP 管理会话、执行和审批，通过 MCP-over-ACP 按需查询群消息和收发附件。详见[适配器安装与验证](docs/adr/0003-acp.md)。 |
 | 构建与测试 | Node.js 24、esbuild、Go 测试、Node.js 测试和 Playwright。Windows 分发包使用 NSIS 和 7-Zip。 |
 
 ## 快速开始

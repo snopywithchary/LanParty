@@ -102,9 +102,7 @@ func TestRejectedPaths(t *testing.T) {
 			t.Fatal("wrong binary", file)
 		}
 	}
-	if stdioPattern.MatchString("--stdio-other") || !stdioPattern.MatchString("  --stdio\n") {
-		t.Fatal("invalid option detection")
-	}
+
 }
 
 func TestCacheAndNPM(t *testing.T) {
@@ -128,7 +126,7 @@ func TestCacheAndNPM(t *testing.T) {
 	}
 	write(t, manifest, `{"name":"@openai/codex","bin":{"codex":"./bin/codex.js"}}`)
 	options := npmExecutables(js)
-	if len(options) != 3 {
+	if len(options) != 5 {
 		t.Fatalf("unexpected npm candidates %v", options)
 	}
 	native := write(t, options[1], "")

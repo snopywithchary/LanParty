@@ -65,7 +65,16 @@ func (r *run) event(e codex.Event) {
 	if r.ctx.Err() != nil && e.Kind != "resolved" {
 		return
 	}
+	if e.Kind == "progress" {
+		r.showProgress(e.Method)
+		return
+	}
 	waiting := r.c.studio.append(e)
+	if waiting != "" {
+		r.showProgress("approval")
+	} else if e.Kind == "resolved" {
+		r.showProgress("running")
+	}
 	if e.Kind == "question" || e.Kind == "approval" || e.Kind == "resolved" {
 		r.c.update(func(s *Status) { s.Waiting = waiting })
 	}
@@ -131,7 +140,7 @@ type insertion struct {
 	sent bool
 }
 
-// The callback and Options.Save execute on the same worker as turn/start.
+// The callback and Options.Save execute on the same worker as session/prompt.
 // Once recorded, an unacknowledged steer must never become a second turn.
 func (r *run) steer(ctx context.Context, rt *codex.Runtime, in request) (err error) {
 	turn := rt.DirectTurn()
@@ -296,8 +305,14 @@ func (c *Controller) control(op string, in request) (any, error) {
 		err = q.MoveGroup(in.ID, in.Anchor, in.Position)
 	case "groupCancel", "rejectOperation":
 		err = q.RemoveGroup(in.ID, op == "rejectOperation")
+		if err == nil {
+			r.queuedProgress(in.ID, "cancelled")
+		}
 	case "approveOperation":
 		err = q.ApproveOperation(in.ID)
+		if err == nil {
+			r.queuedProgress(in.ID, "queued")
+		}
 	case "pause":
 		err = q.Pause(in.Paused)
 	case "cancel":
@@ -305,8 +320,19 @@ func (c *Controller) control(op string, in request) (any, error) {
 			return nil, invalid
 		}
 		err = q.Remove(in.ID)
+		if err == nil {
+			r.queuedProgress(in.ID, "cancelled")
+		}
 	case "clear":
+		before, _ := q.Snapshot()
 		err = q.Remove("")
+		if err == nil {
+			for _, m := range before {
+				if m.Role != "local" {
+					r.queuedProgress(m.ID, "cancelled")
+				}
+			}
+		}
 	case "move":
 		err = q.Move(in.ID, in.Position)
 	case "edit":
@@ -364,7 +390,7 @@ func (c *Controller) control(op string, in request) (any, error) {
 		case "respond", "groupRespond":
 			err = rt.Respond(ctx, in.ID, in.Decision, in.Answers)
 		case "groupSteer":
-			if len(in.Files) > 0 || len(in.Text) > 16000 || (in.ID == "") == (strings.TrimSpace(in.Text) == "") {
+			if len(in.Files) > 0 || (in.ID == "") == (strings.TrimSpace(in.Text) == "") {
 				return nil, invalid
 			}
 			if in.ID == "" {

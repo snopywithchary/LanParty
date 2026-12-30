@@ -72,6 +72,7 @@ type session struct {
 	online, owner      bool
 	problem            string
 	members            []member
+	progress           json.RawMessage
 	messages           []json.RawMessage
 	discussionRevision uint64
 	preview            string
@@ -86,6 +87,7 @@ type page struct {
 	Owner                           bool
 	Online                          *bool
 	Live                            bool
+	Progress                        json.RawMessage
 	Members                         []member
 	Messages                        []json.RawMessage
 }
@@ -391,6 +393,7 @@ func (s *session) open(peer *client.Client, p *page) {
 	s.peer = peer
 	s.owner = p.Owner
 	s.members = p.Members
+	s.progress = p.Progress
 	s.messages = p.Messages
 	if len(p.Messages) > 0 {
 		var last message
@@ -476,6 +479,7 @@ func (m *Manager) apply(key string, s *session, p page) {
 	a := m.account(key)
 	if p.Members != nil {
 		s.members = p.Members
+		s.progress = p.Progress
 	}
 	alert, dirty := false, false
 	var live []wake.Message

@@ -25,7 +25,7 @@ func TestBrowserAssistantBoundary(t *testing.T) {
 	}
 	header := http.Header{"Origin": {"http://127.0.0.1:7799"}}
 	req.Data = json.RawMessage(`{"asBot":true,"version":"v","id":"x"}`)
-	for _, action := range []string{"bot.busy", "send", "receipt", "fileStart", "filePut", "fileDrop", "fileGet", "context.get"} {
+	for _, action := range []string{"bot.progress", "bot.busy", "send", "receipt", "fileStart", "filePut", "fileDrop", "fileGet", "context.get"} {
 		req.Action = action
 		if _, err := s.httpCall(ctx, header, req); !errors.Is(err, store.ErrForbidden) {
 			t.Fatalf("%s: %v", action, err)
@@ -98,6 +98,24 @@ func TestBotPresenceAndAuthorization(t *testing.T) {
 	call("guest", "join", map[string]string{"name": "丙"}, nil)
 	bad := call("other", "send", map[string]string{"text": "@甲助手 无授权", "requestId": "shared-question-001"}, nil).(message)
 	good := call("guest", "send", map[string]string{"text": "@甲助手 已授权", "requestId": "shared-question-001"}, nil).(message)
+	room, _ := s.room(ctx, group)
+	if list := room.progressSnapshot(); len(list) != 1 || list[0].ID != good.ID || list[0].State != "waiting" {
+		t.Fatalf("waiting: %+v", list)
+	}
+	progress := map[string]any{"version": "private-version", "id": good.ID, "sequence": 2, "state": "read"}
+	call("other", "bot.progress", progress, store.ErrForbidden)
+	call("owner", "bot.progress", progress, nil)
+	progress["sequence"] = 1
+	progress["state"] = "queued"
+	call("owner", "bot.progress", progress, nil)
+	if list := room.progressSnapshot(); len(list) != 1 || list[0].State != "read" {
+		t.Fatalf("late progress: %+v", list)
+	}
+	progress["id"] = bad.ID
+	call("owner", "bot.progress", progress, store.ErrForbidden)
+	progress["id"] = good.ID
+	progress["state"] = "sensitive"
+	call("owner", "bot.progress", progress, store.ErrInvalid)
 	call("guest", "leave", nil, nil)
 	reply := map[string]any{"asBot": true, "version": "private-version", "text": "回复", "replyTo": good.ID, "requestId": "wake-" + good.ID}
 	call("other", "send", reply, store.ErrForbidden)
@@ -108,6 +126,12 @@ func TestBotPresenceAndAuthorization(t *testing.T) {
 	call("owner", "send", reply, store.ErrForbidden)
 	reply["requestId"] = "wake-" + good.ID
 	call("owner", "send", reply, nil)
+	progress["state"] = "read"
+	progress["sequence"] = 3
+	call("owner", "bot.progress", progress, nil)
+	if len(room.progressSnapshot()) != 0 {
+		t.Fatal("late activity revived a completed task")
+	}
 	// An older socket closing after replacement must not remove a newly
 	// registered assistant. Closing the current stream must remove it.
 	_, releaseNew, err := s.attach(ctx, &protocol.Request{MemberID: "owner", RoomID: group})

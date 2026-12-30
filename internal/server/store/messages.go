@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf16"
 	"unicode/utf8"
 
 	"gorm.io/gorm"
@@ -124,7 +123,7 @@ func describe(in Input) ([]File, error) {
 	if in.GroupID == "" || in.MemberID == "" || (in.Role != "human" && in.Role != "bot") || len(in.Files) > 6 || !utf8.ValidString(in.Text) {
 		return nil, ErrInvalid
 	}
-	if in.Text == "" && len(in.Files) == 0 || len(in.Text) > 16000 || len(utf16.Encode([]rune(in.Text))) > 4000 {
+	if in.Text == "" && len(in.Files) == 0 {
 		return nil, ErrInvalid
 	}
 	seen := map[string]bool{}

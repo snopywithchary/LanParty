@@ -165,6 +165,31 @@ func checkpoint(cfg binding.Config) binding.Pending {
 	return binding.Pending{Version: cfg.Version, Kind: "reply", ThreadID: thread, ClientID: "client1", TurnID: "turn1", RequestID: "wake-q5", StartedAt: time.Now().Add(-time.Minute), Deadline: time.Now().Add(time.Minute), Messages: encode([]wake.Message{question(5)})}
 }
 
+func TestImportOnlyFirstSuccessfulLocalPrompt(t *testing.T) {
+	c, _, cfg := setup(t)
+	cfg.Import = "sample history"
+	var prompts []string
+	r := &run{c: c, ctx: t.Context(), cfg: cfg, model: modelFunc(func(_ context.Context, _, text string, o codex.Options) (codex.Answer, error) {
+		prompts = append(prompts, text)
+		if len(prompts) == 2 {
+			return codex.Answer{}, codex.ErrDisconnected
+		}
+		return codex.Answer{Text: "answer"}, nil
+	})}
+	job := checkpoint(cfg)
+	for i, kind := range []string{"reply", "local", "local", "local"} {
+		job.Kind = kind
+		_, err := r.ask(t.Context(), &job, "sample", nil, false)
+		if (i == 1) != (err != nil) {
+			t.Fatal(i, err)
+		}
+	}
+	expected := "sample" + codex.ImportHeader + cfg.Import
+	if prompts[0] != "sample" || prompts[1] != expected || prompts[2] != expected || prompts[3] != "sample" || r.config().Import != "" {
+		t.Fatal("import scope or retry")
+	}
+}
+
 func TestFailedSteerDoesNotLeakIntoLaterCheckpoint(t *testing.T) {
 	c, _, cfg := setup(t)
 	job := checkpoint(cfg)

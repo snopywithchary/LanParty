@@ -128,7 +128,7 @@ func (b *Box) Open(raw []byte, transport string) (*Request, error) {
 	}
 	if json.Unmarshal(plain, &body) != nil || body.Version != Version || body.ID != e.ID ||
 		body.Transport != transport || body.Action == "" || (body.Action == "subscribe") != (transport == "ws") ||
-		(len(raw) > 128<<10 && body.Action != "filePut" && body.Action != "job.complete") ||
+		(len(raw) > 128<<10 && body.Action != "send" && body.Action != "filePut" && body.Action != "job.complete") ||
 		!b.accept([24]byte(n), body.Time) {
 		return nil, errPacket
 	}

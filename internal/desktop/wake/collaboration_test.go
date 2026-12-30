@@ -36,7 +36,7 @@ func TestDiscussionAndReply(t *testing.T) {
 	}
 }
 
-func TestAutomaticMentionCountsTowardMessageLimit(t *testing.T) {
+func TestAutomaticMentionSupportsLongMessages(t *testing.T) {
 	team := []Member{self, peer}
 	invite := ResolveAssistant("sample", self.Name, team)
 	prefix := "@" + peer.Name + " "
@@ -45,7 +45,7 @@ func TestAutomaticMentionCountsTowardMessageLimit(t *testing.T) {
 		t.Fatal("lost exact-size mention")
 	}
 	for _, text := range []string{exact + "好", strings.Repeat("😀", 2000)} {
-		if got := PrepareReply(text, self.Name, &invite, team); got != text {
+		if got := PrepareReply(text, self.Name, &invite, team); got != prefix+text {
 			t.Fatal("modified a valid answer to fit an automatic mention")
 		}
 	}
@@ -56,8 +56,8 @@ func TestAutomaticMentionCountsTowardMessageLimit(t *testing.T) {
 		t.Fatal("rejected 4000-unit message")
 	}
 	m.Text += "好"
-	if Eligible(m, cfg, cfg.Members()) {
-		t.Fatal("accepted oversized bot message")
+	if !Eligible(m, cfg, cfg.Members()) {
+		t.Fatal("rejected long bot message")
 	}
 }
 

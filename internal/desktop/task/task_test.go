@@ -203,7 +203,7 @@ func TestGroupingAndSplit(t *testing.T) {
 }
 
 func TestValidateAnswer(t *testing.T) {
-	for _, text := range []string{"", "password=abcdefghij", "Bearer abcdefghij", strings.Repeat("😀", 2001)} {
+	for _, text := range []string{"", "password=abcdefghij", "Bearer abcdefghij"} {
 		if _, err := Reply(text, nil); err == nil {
 			t.Fatal("unsafe reply")
 		}
@@ -213,7 +213,7 @@ func TestValidateAnswer(t *testing.T) {
 			t.Fatal("unsafe file list", files)
 		}
 	}
-	for _, text := range []string{"普通回答", `{"text":"回答","files":["附件.md"]}`, `{"example":true}`} {
+	for _, text := range []string{strings.Repeat("😀", 2001), "普通回答", `{"text":"回答","files":["附件.md"]}`, `{"example":true}`} {
 		a, err := Reply(text, nil)
 		if err != nil || a.Text != text || len(a.Files) != 0 {
 			t.Fatal("body interpreted as instructions")

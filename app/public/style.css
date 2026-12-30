@@ -20,6 +20,27 @@
   color: var(--ink);
   background: var(--bg);
 }
+.agent-progress:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 5px;
+}
+.mine .agent-progress {
+  justify-content: flex-end;
+}
+.agent-progress small {
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: var(--pale);
+  color: var(--ink);
+  font-size: 12px;
+  cursor: help;
+}
+.msg .text details > summary {
+  cursor: pointer;
+  font-weight: 500;
+}
 html,
 body,
 #app {

@@ -17,7 +17,7 @@ import {
 import { basename, dirname, join, resolve } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
-import { digest, goInfo, root, run, source, tools, version } from '../tools/pack/payload.mjs';
+import { stageACP, digest, goInfo, root, run, source, tools, version } from '../tools/pack/payload.mjs';
 import { checkPE } from '../tools/pack/windows.mjs';
 import { cleanup } from './fixtures/process.mjs';
 
@@ -64,7 +64,7 @@ const links = [
   at('desktop', appName + '.lnk'),
   ...[appName, '退出同频', '卸载'].map((n) => at('menu', appName, n + '.lnk')),
 ];
-const files = ['Tongpin.exe', 'THIRD-PARTY.txt', '使用说明.txt', 'LICENSE.txt'];
+const files = ['Tongpin.exe', 'THIRD-PARTY.txt', '使用说明.txt', 'LICENSE.txt', 'acp/node.exe', 'acp/codex-acp.mjs'];
 const marker = at('active.marker');
 
 function checkRoot() {
@@ -113,7 +113,7 @@ function compile(release) {
   const setup = at('setup-' + release + '.exe');
   mkdirSync(stage);
   writeFileSync(join(stage, files[0]), desktop);
-  writeFileSync(join(stage, files[1]), notices);
+  writeFileSync(join(stage, files[1]), notices + stageACP(stage).notices);
   writeFileSync(join(stage, files[2]), release);
   writeFileSync(join(stage, files[3]), source(join(root, 'LICENSE')));
   const args = [

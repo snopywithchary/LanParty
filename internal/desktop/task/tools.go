@@ -18,7 +18,7 @@ const (
 	attachFile         = "attach_file"
 )
 
-// GroupTools is registered on thread/start. The schemas are hints, never an
+// GroupTools supplies ACP tools/list. Schemas are hints, never an
 // authorization boundary. All identifiers resolve within this task.
 func GroupTools() []map[string]any {
 	type obj = map[string]any
@@ -145,7 +145,7 @@ func result(v any) (ToolResult, error) {
 	return ToolResult{Text: string(data)}, err
 }
 
-// Calls for a turn are serialized by the App Server adapter. File I/O holds no
+// Calls for a turn are serialized by the ACP client. File I/O holds no
 // lock needed for an insertion, cancellation or an approval.
 func (t *Task) Tool(ctx context.Context, batch []wake.Message, name string, raw json.RawMessage, save func(Attachment) error) (ToolResult, error) {
 	if err := ctx.Err(); err != nil {

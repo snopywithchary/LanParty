@@ -100,7 +100,13 @@ function displayTimeline(s) {
         '<h2>' +
         h(history ? '暂无历史记录' : s.name) +
         '</h2><p>' +
-        h(history ? '此会话还没有可读的轮次。' : warning ? '' : s.detail || '群内点名会自动回复，直接输入仅在本机显示。') +
+        h(
+          history
+            ? '此会话还没有可读的轮次。'
+            : warning
+              ? ''
+              : s.detail || '群内点名会自动回复，直接输入仅在本机显示。',
+        ) +
         '</p></div>'
       : '';
   const log = current
@@ -169,10 +175,9 @@ function render() {
   if (sending) for (const b of document.querySelectorAll('.send-tools button')) b.disabled = true;
   $('#hint').textContent = direct ? 'Shift+Enter 换行 · Ctrl+Enter 插入' : 'Shift+Enter 换行';
   $('#target').textContent =
-    (direct && s.target === 'reply'
+    direct && s.target === 'reply'
       ? '插入内容会影响本轮群回复，排队输入仅本机可见。'
-      : '本机输入仅本人可见，可手动分享结果。') +
-    (s.mode === 'queue' ? ' 外部会话执行中。同频收到可处理的审批时会显示卡片，其余审批请在执行窗口处理。' : '');
+      : '本机输入仅本人可见，可手动分享结果。';
   showFiles();
 }
 
@@ -206,7 +211,10 @@ async function refresh() {
     }
     if (!group() || !status()) {
       const g = group() || groups[0];
-      setSelection({ key: g?.key || '', id: g?.assistants[0]?.assistantId ?? null });
+      setSelection({
+        key: g?.key || '',
+        id: g?.assistants[0]?.assistantId ?? null,
+      });
     }
     const where = selection;
     if (status()) {
@@ -266,14 +274,19 @@ async function settings(key, create) {
       setSelection({ key, id: removed ? null : where.id });
       await refresh();
       if (copiedTurns === 0) notice('已创建独立会话。来源没有可导入的文字，新会话将从空白开始。');
-      else if (copiedTurns > 0) notice('已创建独立会话，导入了 ' + copiedTurns + ' 轮对话的文字。');
+      else if (copiedTurns > 0) notice('已创建独立会话，首次本机提问时将带入 ' + copiedTurns + ' 轮问答。');
     },
   });
 }
 function readData(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve({ name: file.name, type: file.type, data: reader.result.split(',')[1] });
+    reader.onload = () =>
+      resolve({
+        name: file.name,
+        type: file.type,
+        data: reader.result.split(',')[1],
+      });
     reader.onerror = () => reject(Error('读取附件失败，请重新选择。'));
     reader.readAsDataURL(file);
   });
@@ -344,7 +357,7 @@ async function action(b) {
           models = result;
           render();
         }
-        if (!result?.length) throw Error('当前 CLI 未返回可用模型。');
+        if (!result?.length) throw Error('当前 ACP 适配器未返回可用模型。');
       }
       break;
     case 'history':
@@ -357,7 +370,10 @@ async function action(b) {
       if (where === selection) {
         const list = $('.turn-feed'),
           height = list.scrollHeight;
-        history = { entries: [...(res.entries || []), ...(history?.entries || [])], next: res.next };
+        history = {
+          entries: [...(res.entries || []), ...(history?.entries || [])],
+          next: res.next,
+        };
         render();
         if (op === 'moreHistory') list.scrollTop += list.scrollHeight - height;
       }
@@ -458,7 +474,7 @@ async function action(b) {
       if (history || item.kind !== 'localDone') return;
       return simple(
         '分享到' + group().name,
-        `<p>以下内容将由 ${h(status().name)} 公开发送到本群。</p><textarea name="text" required maxlength="4000" rows="7">${h(item.text)}</textarea>`,
+        `<p>以下内容将由 ${h(status().name)} 公开发送到本群。</p><textarea name="text" required rows="7">${h(item.text)}</textarea>`,
         (data) => invoke('share', { text: data.get('text') }),
         '确认分享',
       );

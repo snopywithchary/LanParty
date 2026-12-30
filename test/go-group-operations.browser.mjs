@@ -183,9 +183,6 @@ await d.desktopTest('group-operations', async (fixture) => {
   await queue(b).waitFor({ state: 'detached' });
   await tile(b).locator('[data-task=resume]').click();
   await privateCard.locator('[data-choice=accept]').click();
-  await studio.locator('[data-prompt] input[type=radio]').waitFor();
-  await privateCard.locator('input[type=radio]').check();
-  await privateCard.locator('[data-do=respond]').click();
   await studio.locator('[data-prompt]').waitFor({ state: 'detached' });
   await privateCard.waitFor({ state: 'detached' });
   await waitFor(

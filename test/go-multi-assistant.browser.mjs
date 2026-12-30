@@ -1,5 +1,5 @@
 // Two independent assistants owned by one real Wails instance, two group
-// identities, a local SQLite database and disposable interactive App Servers.
+// identities, a local SQLite database and disposable interactive ACP adapters.
 import assert from 'node:assert/strict';
 import { readFile, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -84,21 +84,16 @@ await desktopTest('multi-assistant', async (fixture) => {
   await extra.locator('[data-do=insert]').click();
   await extra.waitFor({ state: 'detached' });
   await approval.locator('[data-choice=accept]').click();
-  await studio.locator('[data-prompt] input[type=radio]').check();
-  await studio.locator('[data-prompt] [data-do=respond]').click();
   await waitFor('primary answer', async () => (await posted(a, q)).length === 1);
   assert.equal((await posted(a, next)).length, 0);
   const log = await turns(a);
   assert.equal(log.length, 1);
-  assert.equal(new Set(log[0].items.filter((i) => i.type === 'userMessage').map((i) => i.clientId)).size, 3);
-  assert.equal(JSON.parse(await readFile(join(a.dir, 'response-1.json'))).decision, 'accept');
-  assert.deepEqual(JSON.parse(await readFile(join(a.dir, 'response-2.json'))).answers.format.answers, [
-    '表格',
-  ]);
+  assert.equal(new Set(log[0].items.filter((i) => i.clientId).map((i) => i.clientId)).size, 3);
+  assert.equal(JSON.parse(await readFile(join(a.dir, 'response-1.json'))).outcome.optionId, 'yes');
   const publicText = JSON.stringify(await history(client));
   assert.doesNotMatch(publicText, /补充要求|模拟读取项目文件|需要哪种格式|另一助手可继续/);
   console.log(
-    'PASS sibling runs during pending approval, approve, answer and two steers with original public target',
+    'PASS sibling runs during pending approval, approval and two steers with original public target',
   );
   await rm(join(a.dir, 'interactive'));
   await studio.locator('[data-do=pause]').click();
@@ -201,18 +196,12 @@ await desktopTest('multi-assistant', async (fixture) => {
   const fourth = (await turns(a)).at(-1);
   assert.equal(fourth.effort, 'high');
   assert.equal(fourth.model, 'fixture');
-  assert.equal(fourth.sandbox, 'workspaceWrite');
-  assert.equal(fourth.reviewer, 'auto_review');
-  const review = reopened.locator('details.process').filter({ hasText: '自动审批已拒绝' });
-  await review.locator('summary').click();
-  await review.locator('pre').filter({ hasText: '模拟权限范围不符' }).waitFor();
+  assert.equal(fourth.sandbox, 'agent');
   assert.equal(await reopened.locator('[data-prompt]').count(), 0);
   const messages = await history(client);
   assert.equal(messages.filter((m) => m.role === 'bot').length, 3);
   assert.ok(messages.every((m) => !m.text?.includes('模拟权限范围不符')));
-  console.log(
-    'PASS history read without extra turn, confirmed share, quota recovery, local-only auto-review denial',
-  );
+  console.log('PASS history read without extra turn, confirmed share, quota recovery, ACP agent mode');
   await reopened.selectOption('.quick [name=reviewer]', 'user');
   await reopened
     .locator('.quick [name=reviewer] option[value="user"][selected]')

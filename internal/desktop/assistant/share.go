@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"unicode/utf16"
 
 	"tongpin.local/lan/internal/desktop/client"
 	"tongpin.local/lan/internal/desktop/share"
@@ -212,9 +211,6 @@ func prepareShare(req share.Request, self string, members []wake.Member) (string
 		return "", nil, errors.New("助手不能点名自己。")
 	}
 	body := strings.TrimSpace(strings.Join(append(prefix, text), " "))
-	if len(utf16.Encode([]rune(body))) > 4000 {
-		return "", nil, errors.New("正文和点名合计不能超过 4000 个字符。")
-	}
 	var targets []map[string]string
 	for _, m := range members {
 		if m.Role == "bot" && slices.Contains(tags, m.Name) {

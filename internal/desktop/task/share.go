@@ -4,13 +4,12 @@ import (
 	"context"
 	"path/filepath"
 	"strings"
-	"unicode/utf16"
 )
 
 // Share uploads ordinary user-selected documents. The generated-reply
 // directory's special file names do not apply here.
 func Share(ctx context.Context, call Call, text string, files []Attachment) ([]string, error) {
-	if len(files) > maxFiles || len(files) == 0 && strings.TrimSpace(text) == "" || len(utf16.Encode([]rune(text))) > 4000 || sensitive.MatchString(text) {
+	if len(files) > maxFiles || len(files) == 0 && strings.TrimSpace(text) == "" || sensitive.MatchString(text) {
 		return nil, errAnswer
 	}
 	remaining := maxBytes

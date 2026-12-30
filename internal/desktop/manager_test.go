@@ -250,8 +250,8 @@ func TestManagerSnapshotAndDraft(t *testing.T) {
 		t.Fatal("wrong draft on switch")
 	}
 	oversized, _ := json.Marshal(map[string]string{"text": strings.Repeat("文", 4001)})
-	if m.Bridge().Execute("draft", "b", string(oversized)).Code == "" || m.account("b").Draft != "草稿乙" {
-		t.Fatal("oversized draft overwrote saved text")
+	if m.Bridge().Execute("draft", "b", string(oversized)).Code != "" || m.account("b").Draft != strings.Repeat("文", 4001) {
+		t.Fatal("long draft not retained")
 	}
 	command(t, m, "leave", "b", "{}")
 	if m.account("b").Draft != "" || m.account("a").Draft != "草稿甲" {

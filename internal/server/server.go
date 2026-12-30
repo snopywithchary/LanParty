@@ -203,7 +203,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (s *Server) httpCall(ctx context.Context, headers http.Header, req *protocol.Request) (any, error) {
 	if headers.Get("Origin") != "" || headers.Get("Sec-Fetch-Site") != "" {
 		switch req.Action {
-		case "bot", "bot.busy", "worker.heartbeat", "job.claim", "job.renew", "job.complete", "job.fail":
+		case "bot", "bot.busy", "bot.progress", "worker.heartbeat", "job.claim", "job.renew", "job.complete", "job.fail":
 			return nil, store.ErrForbidden
 		case "operation.status", "send", "receipt", "fileStart", "filePut", "fileDrop", "fileGet", "context.get":
 			var flags struct{ AsBot bool }
